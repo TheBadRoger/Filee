@@ -28,7 +28,25 @@ permissions:
   contents: write
 
 jobs:
+  check-ncm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check fork release configuration
+        run: |
+          git merge-base --is-ancestor HEAD origin/ncm
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          props = ET.parse('Directory.Build.props')
+          key = props.findtext('.//FileeUpdatePublicKey')
+          if not key or '8mlW6UZaGmh9cKDhL25Bfl7SJscOpTzR' in key:
+              raise SystemExit('Configure the fork update key before tagging. See docs/NCM.md.')
+          PY
+
   portable:
+    needs: check-ncm
     uses: ./.github/workflows/portable.yml
     with:
       version: ${{ github.ref_name }}

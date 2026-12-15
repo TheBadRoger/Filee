@@ -5,8 +5,7 @@
 // source, or a failed download opens a download page instead. The check works in every build.
 // An official build also carries the public half of Filee's update key: the SHA256SUMS file must then be signed with
 // it (UpdateSignature), on every platform, and a Windows installer must come from the publisher the build names.
-// The Windows files are also on Filee's download mirror (dl.filee.sh): a file GitHub doesn't hand out is taken from
-// there and checked the same way (#1593).
+// NCM has no release mirror. Only tests opt into the optional mirror fallback.
 
 using System.ComponentModel;
 using System.Diagnostics;
@@ -70,13 +69,9 @@ public sealed partial class UpdateService : ObservableObject
     private bool _mirrorFirst;
 
     /// <summary>
-    /// Filee's copy of every Windows release file since 2.4.1 (Cloudflare R2), at &lt;version&gt;/&lt;file name&gt; with
-    /// GitHub's file names (build/sign-release.ps1 puts them there). GitHub's download links redirect to another
-    /// server, which some networks can't reach in time (#1593). Whatever comes from here is checked exactly like
-    /// GitHub's file: the signed SHA256SUMS, the installer's SHA-256 and its publisher. Linux and macOS files aren't
-    /// copied there.
+    /// Optional Windows mirror. The upstream mirror does not host this fork's releases.
     /// </summary>
-    internal const string MirrorRoot = "https://dl.filee.sh/";
+    internal string? MirrorRoot { get; init; }
 
     public UpdateService(ILogger<UpdateService> log) : this(log, new HttpClientHandler())
     {
@@ -97,7 +92,7 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>GitHub repository from Directory.Build.props (FileeRepositoryUrl).</summary>
     public static string RepositoryUrl =>
         typeof(UpdateService).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "RepositoryUrl")?.Value ?? "https://github.com/KnifeLemon/Filee";
+            .FirstOrDefault(a => a.Key == "RepositoryUrl")?.Value ?? "https://github.com/TheBadRoger/Filee";
 
     public static string CurrentVersion =>
         typeof(UpdateService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -115,8 +110,8 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Release page with every file, including the portable zip.</summary>
     public static string LatestReleaseUrl => RepositoryUrl.TrimEnd('/') + "/releases/latest";
 
-    /// <summary>The website: one big download button, friendlier than the GitHub release page.</summary>
-    public const string WebsiteUrl = "https://filee.sh/";
+    /// <summary>Manual downloads use the same release channel as automatic updates.</summary>
+    public static string WebsiteUrl => LatestReleaseUrl;
 
     /// <summary>
     /// True when this copy was installed by Setup on Windows (uninstall.exe; the Inno Setup installer of 1.x put unins000.exe there),
@@ -855,7 +850,7 @@ public sealed partial class UpdateService : ObservableObject
     /// </summary>
     internal string? MirrorUrl(string name)
     {
-        if (!IsWindowsTarget(TargetPlatform))
+        if (MirrorRoot is null || !IsWindowsTarget(TargetPlatform))
             return null;
         var version = VersionInName().Match(name);
         return version.Success ? MirrorRoot + version.Groups[1].Value + "/" + Uri.EscapeDataString(name) : null;

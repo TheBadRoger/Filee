@@ -1,0 +1,46 @@
+name: Sync Filee upstream
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: sync-filee-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'TheBadRoger/Filee' && github.ref == 'refs/heads/ncm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ncm
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+      - name: Fast-forward main and merge upstream into ncm
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/KnifeLemon/Filee.git refs/heads/main
+          tip=$(git rev-parse FETCH_HEAD)
+          if ! git merge-base --is-ancestor origin/main "$tip"; then
+            echo "::error::main diverged from upstream. Inspect both histories before syncing."
+            exit 1
+          fi
+          if [[ $(git rev-parse origin/main) != "$tip" ]]; then
+            git push origin "$tip:refs/heads/main"
+          fi
+          if git merge-base --is-ancestor "$tip" HEAD; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-ff -m "Merge KnifeLemon/Filee main ($tip) into ncm" "$tip"; then
+            git diff --name-only --diff-filter=U
+            echo "::error::Merge failed. Resolve locally following docs/NCM.md."
+            exit 1
+          fi
+          git push origin HEAD:refs/heads/ncm

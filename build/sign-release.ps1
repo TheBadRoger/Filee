@@ -50,7 +50,7 @@ param(
     [string]$UpdateKey = $env:FILEE_UPDATE_KEY,
     [switch]$Publish,
     # Skips the copy to the download mirror (dl.filee.sh).
-    [switch]$NoMirror
+    [switch]$NoMirror = $true
 )
 
 $ErrorActionPreference = 'Stop'
