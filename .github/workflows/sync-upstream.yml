@@ -15,6 +15,10 @@ jobs:
     if: github.repository == 'TheBadRoger/Filee' && github.ref == 'refs/heads/ncm'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+      key: ${{ steps.release.outputs.key }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,3 +48,72 @@ jobs:
             exit 1
           fi
           git push origin HEAD:refs/heads/ncm
+
+      # A release can go public days after its commit was merged. Check even when main has not moved.
+      - name: Check the latest published upstream release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/KnifeLemon/Filee/releases/latest > "$RUNNER_TEMP/upstream.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/fork-pages.json"
+          python - <<'PY'
+          import json, os, re, subprocess, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          temp = Path(os.environ['RUNNER_TEMP'])
+          upstream = json.loads((temp / 'upstream.json').read_text())
+          pages = json.loads((temp / 'fork-pages.json').read_text())
+          tag = upstream['tag_name']
+          pattern = r'v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
+          if upstream['draft'] or upstream['prerelease'] or not re.fullmatch(pattern, tag):
+              print('No stable upstream vX.Y.Z release to follow.')
+              raise SystemExit(0)
+
+          def version(t):
+              return tuple(map(int, t[1:].split('.')))
+
+          for page in pages:
+              for release in page:
+                  t = release['tag_name']
+                  if release['draft'] or release['prerelease']:
+                      if t == tag:
+                          raise SystemExit(f'Inspect the existing draft or prerelease for {tag} before retrying.')
+                  elif re.fullmatch(pattern, t) and version(t) >= version(tag):
+                      print(f'Filee NCM {t} already covers upstream {tag}. Skipping.')
+                      raise SystemExit(0)
+
+          # Peel annotated tags and require the exact upstream commit in the post-sync ncm history.
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True).strip()
+
+          sha = git('rev-parse', 'HEAD')
+          git('fetch', '--no-tags', 'https://github.com/KnifeLemon/Filee.git', f'refs/tags/{tag}')
+          source = git('rev-parse', 'FETCH_HEAD^{commit}')
+          if subprocess.run(['git', 'merge-base', '--is-ancestor', source, sha]).returncode:
+              raise SystemExit(f'Upstream {tag} ({source}) is not yet merged into ncm. Retry after syncing.')
+          props = ET.parse('Directory.Build.props')
+          key = props.findtext('.//FileeUpdatePublicKey', '')
+          if props.findtext('.//FileeRepositoryUrl') != 'https://github.com/TheBadRoger/Filee':
+              raise SystemExit('Restore the fork update URL before releasing.')
+          if not re.fullmatch(r'[A-Za-z0-9+/]+=*', key) or '8mlW6UZaGmh9cKDhL25Bfl7SJscOpTzR' in key:
+              raise SystemExit('Missing fork update key')
+          for path in ('src/Filee.Engines/Media/NcmAudio.cs', 'tests/Filee.Engines.Tests/NcmAudioTests.cs'):
+              if not Path(path).is_file():
+                  raise SystemExit(f'Missing NCM source: {path}')
+          print(f'Following upstream {tag} ({source}) with Filee NCM at {sha}.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print(f'version={tag[1:]}\nsha={sha}\nkey={key}', file=out)
+          PY
+
+  release:
+    needs: sync
+    if: needs.sync.outputs.version != ''
+    uses: ./.github/workflows/ncm-release.yml
+    with:
+      version: ${{ needs.sync.outputs.version }}
+      sha: ${{ needs.sync.outputs.sha }}
+      key: ${{ needs.sync.outputs.key }}
+    secrets:
+      NCM_UPDATE_KEY: ${{ secrets.NCM_UPDATE_KEY }}

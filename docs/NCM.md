@@ -22,7 +22,7 @@ filee-cli convert --to opus "歌曲.ncm"
 ## 自动同步
 
 1. [Settings](https://github.com/TheBadRoger/Filee/settings) 中确认默认分支是 ncm，在 [Actions](https://github.com/TheBadRoger/Filee/actions) 启用工作流。定时工作流从默认分支运行。
-2. [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml) 每 5 分钟检查，也可选 ncm 点 Run workflow。GitHub 可能延迟调度，长期不活跃时需重新启用。先快进 main，再把上游同一提交合到 ncm，不强推。默认令牌的自动同步不会触发发布。
+2. [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml) 计划每 5 分钟运行，也可选 `ncm` 点 Run workflow。GitHub 可能延迟调度，长期不活跃时需重新启用。先快进 `main`，再把上游同一提交合到 `ncm`，不强推。即使没有代码变化，每轮同步成功后也会检查上游正式版。
 3. 默认使用 GITHUB_TOKEN。若上游修改工作流导致推送被拒绝，或希望自动推送触发 CI，在 Settings → Secrets and variables → Actions 添加 UPSTREAM_SYNC_TOKEN。使用仅授权此仓库的 fine-grained PAT，授予 Contents 和 Workflows 读写权限，到期后更换。分支规则也要允许对应身份推送。默认令牌推送通常不会触发 push CI。
 
 ## 日常开发与冲突
@@ -52,7 +52,9 @@ git push origin ncm
 
 ## 发布 Windows x64 定制版
 
-[Publish Filee NCM](https://github.com/TheBadRoger/Filee/actions/workflows/ncm-release.yml) 监听推送到 `ncm` 的 `Directory.Build.props` 或发布工作流变更，也支持在 Actions 中对 `ncm` 手动运行。日常发版时将 `Directory.Build.props` 中的 `Version` 改为高于已有版本的三段数字，例如从 `2.6.0` 升到 `2.6.1`。提交变更后执行 `git push origin ncm`，无需手动打标签。若上游同步已带入新版本，可手动运行一次。
+定制版跟随 [上游最新正式版](https://github.com/KnifeLemon/Filee/releases/latest) 发布。只有上游的 `vX.Y.Z` 正式版高于 fork 已发布版本，且对应提交已经合入 `ncm`，同步任务才会调用 [Publish Filee NCM](https://github.com/TheBadRoger/Filee/blob/ncm/.github/workflows/ncm-release.yml)。普通推送、修改版本号、仅打标签、草稿和预发布都不会触发定制版正式发布。无需手动改版本号或打标签。
+
+安装包沿用上游 Release 的版本号，源码取自本轮同步后的 `ncm`，会包含该分支已经合入的后续改动。若两次检查之间上游发布多个版本，只跟进最新正式版。需要立即检查或修复后重试时，在 Actions 中对 `ncm` 运行 [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml)。
 
 工作流先检查现有版本，再运行 Core、NCM、轮盘及更新签名测试，构建 Windows x64 安装包和便携包。独立任务复核两份 SHA-256 后签名，上传安装包、便携包、校验清单及其 `.sig`，最后发布为 [最新正式版](https://github.com/TheBadRoger/Filee/releases/latest)。发布标签指向本次构建的提交。自动创建的标签使用内置令牌，不会再触发上游的跨平台 Release 流程。
 

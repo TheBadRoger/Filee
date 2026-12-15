@@ -1,66 +1,34 @@
 name: Publish Filee NCM
 
+# Only the post-sync release check supplies the version and the exact commit to build.
 on:
-  push:
-    branches: [ncm]
-    paths:
-      - Directory.Build.props
-      - .github/workflows/ncm-release.yml
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      key:
+        type: string
+        required: true
+    secrets:
+      NCM_UPDATE_KEY:
+        required: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: publish-filee-ncm
-  cancel-in-progress: false
-
 jobs:
-  version:
-    if: github.repository == 'TheBadRoger/Filee' && github.ref == 'refs/heads/ncm'
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.check.outputs.version }}
-      key: ${{ steps.check.outputs.key }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - id: check
-        name: Require a new stable version and the fork update key
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
-          python - <<'PY'
-          import os, re, xml.etree.ElementTree as ET
-          from pathlib import Path
-          props = ET.parse('Directory.Build.props')
-          version = props.findtext('.//Version', '')
-          key = props.findtext('.//FileeUpdatePublicKey', '')
-          pattern = r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}'
-          if not re.fullmatch(pattern, version):
-              raise SystemExit('Use a stable X.Y.Z version for Filee NCM')
-          if not re.fullmatch(r'[A-Za-z0-9+/]+=*', key) or '8mlW6UZaGmh9cKDhL25Bfl7SJscOpTzR' in key:
-              raise SystemExit('Missing fork update key')
-          def parts(v):
-              return tuple(map(int, v.split('.')))
-          tags = (Path(os.environ['RUNNER_TEMP']) / 'tags').read_text().splitlines()
-          if any(parts(t[1:]) >= parts(version) for t in tags if re.fullmatch('v'+pattern, t)):
-              print(f'Already released v{version} or newer. Skipping.')
-          else:
-              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-                  print(f'version={version}\nkey={key}', file=out)
-          PY
-
   windows:
-    needs: version
-    if: needs.version.outputs.version != ''
+    if: github.repository == 'TheBadRoger/Filee' && github.ref == 'refs/heads/ncm'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.sha }}
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
@@ -74,7 +42,9 @@ jobs:
       - run: dotnet test tests/Filee.Engines.Tests --no-build -c Release --filter FullyQualifiedName~NcmAudioTests
       - run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DefaultPlacementTests|FullyQualifiedName~UpdateServiceSignatureTests"
       - name: Package installer and portable zip
-        run: ./build/build-installer.ps1 -Version ${{ needs.version.outputs.version }} -Portable
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./build/build-installer.ps1 -Version $env:VERSION -Portable
       - uses: actions/upload-artifact@v7
         with:
           name: filee-ncm-win-x64
@@ -83,12 +53,13 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [version, windows]
+    needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      VERSION: ${{ needs.version.outputs.version }}
+      VERSION: ${{ inputs.version }}
+      RELEASE_SHA: ${{ inputs.sha }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -100,7 +71,7 @@ jobs:
         shell: pwsh
         env:
           UPDATE_PEM: ${{ secrets.NCM_UPDATE_KEY }}
-          PUBLIC_KEY: ${{ needs.version.outputs.key }}
+          PUBLIC_KEY: ${{ inputs.key }}
         run: |
           $prefix = "Filee-$env:VERSION"
           $sums = "$prefix-SHA256SUMS.txt"
@@ -134,7 +105,7 @@ jobs:
             echo "::error::Tag $tag already exists. Check the existing release before retrying."
             exit 1
           fi
-          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Filee NCM $VERSION" \
+          gh release create "$tag" --target "$RELEASE_SHA" --draft --title "Filee NCM $VERSION" \
             --notes 'Windows x64 定制版。安装后在转换引擎中启用 FFmpeg，按住 Ctrl 拖动 NCM 即可转换或导出原音频。更新清单已签名，Windows 程序未做 Authenticode 签名。' \
             --generate-notes "$prefix-win-Setup.exe" "$prefix-win-Portable.zip" "$prefix-SHA256SUMS.txt" "$prefix-SHA256SUMS.txt.sig"
           gh release edit "$tag" --draft=false --latest
