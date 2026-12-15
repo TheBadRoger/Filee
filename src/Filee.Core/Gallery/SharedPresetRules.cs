@@ -133,8 +133,8 @@ internal static class SharedPresetRules
     public static readonly ObjectRule PresetFields = Obj(
         ("id", new StringRule(64, SharedText.Id)),
         ("name", new StringRule(80)),
-        ("nameKey", new StringRule(80, SharedText.NameKey) { Nullable = true }),
-        ("targetFormat", new StringRule(32, SharedText.Id)),
+        ("nameKey", new StringRule(80, text => text == "presets.same_as_audio" ? null : SharedText.NameKey(text)) { Nullable = true }),
+        ("targetFormat", new StringRule(32, text => text == BuiltInData.SameAsAudio ? null : SharedText.Id(text))),
         ("kind", new EnumRule(Kinds)),
         ("tool", new StringRule(32, SharedText.Id) { Nullable = true }),
         ("subPresetIds", new ListRule(new StringRule(64, SharedText.Id), Preset.MaxSubPresets)),

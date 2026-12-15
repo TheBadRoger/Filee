@@ -139,8 +139,8 @@ public static class SharedBundleCheck
                 if (preset.TargetFormat != Preset.CopyTarget)
                     result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"Copy to folder's target is \"{Preset.CopyTarget}\"");
             }
-            else if (preset.TargetFormat != BuiltInData.SameAsSource
-                     && (FormatRegistry.FindById(preset.TargetFormat) is null || preset.TargetFormat == Preset.CopyTarget))
+            else if (preset.TargetFormat is not (BuiltInData.SameAsSource or BuiltInData.SameAsAudio)
+                     && (FormatRegistry.FindById(preset.TargetFormat) is null || preset.TargetFormat is Preset.CopyTarget or "ncm"))
             {
                 result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"\"{preset.TargetFormat}\" is not a format Filee writes");
             }
@@ -191,7 +191,8 @@ public static class SharedBundleCheck
         var from = bundle.Profiles.SelectMany(p => p.Extensions)
             .Select(SharedPresetRules.FormatOfExtension).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var to = bundle.Presets.Where(p => p.Kind == PresetKind.Convert && p.TargetFormat != BuiltInData.SameAsSource)
+        var to = bundle.Presets.Where(p => p.Kind == PresetKind.Convert
+            && p.TargetFormat is not (BuiltInData.SameAsSource or BuiltInData.SameAsAudio))
             .Select(p => p.TargetFormat).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var minVersion = SharedPresetVersions.Of(bundle, fieldsVersion);
         return new PresetCheckDerived(kinds, from, to, minVersion, bundle.Presets.Count, bundle.Profiles.Count, sha256)

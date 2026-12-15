@@ -467,10 +467,22 @@ public sealed class PresetGalleryCheckTests
         AssertFails(GalleryFiles.With(p => p["id"] = "../../x"), "field.value", "presets[0].id");
     }
 
+    [Fact]
+    public void Original_audio_is_a_dynamic_target_only()
+    {
+        var result = Check(GalleryFiles.Bundle(BuiltInData.OriginalAudio()));
+        Assert.True(result.Ok, string.Join("\n", result.Errors));
+        Assert.Empty(result.Derived!.To);
+        AssertFails(GalleryFiles.With(p => p["id"] = BuiltInData.SameAsAudio), "field.value");
+        AssertFails(GalleryFiles.With(p => p["targetFormat"] = "*other"), "field.value");
+        AssertFails(GalleryFiles.With(p => p["nameKey"] = "presets.other"), "field.value");
+    }
+
     [Theory]
     [InlineData("zzz")]
     [InlineData("copy-to-folder")]
     [InlineData("group")]
+    [InlineData("ncm")]
     public void A_target_filee_doesnt_write_fails(string target)
     {
         AssertFails(GalleryFiles.With(p => p["targetFormat"] = target), "preset.target_unknown");
