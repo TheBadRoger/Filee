@@ -1667,7 +1667,9 @@ public sealed class CliTests : IDisposable
         var actual = Result(output).GetProperty("presets").EnumerateArray().ToArray();
         Assert.Equal(expected.Select(p => p.Id), actual.Select(p => p.GetProperty("id").GetString()));
         Assert.Equal(expected.Select(p => texts.DisplayName(p)), actual.Select(p => p.GetProperty("name").GetString()));
-        Assert.Equal(expected.Select(p => p.TargetFormat), actual.Select(p => p.GetProperty("target").GetString()));
+        // The public CLI spelling for the original-audio preset is also the value accepted by --to.
+        Assert.Equal(expected.Select(p => p.TargetFormat == BuiltInData.SameAsAudio ? "same-audio" : p.TargetFormat),
+            actual.Select(p => p.GetProperty("target").GetString()));
         var (_, text, _) = await RunWith(new([]), "presets");
         Assert.Equal(expected.Select(p => p.Id), text.Split('\n').Skip(1).Take(expected.Length)
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]));
