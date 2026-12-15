@@ -52,11 +52,13 @@ internal static class SharedPresetVersions
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
+        ["profiles[].ncmInitialized"] = "2.6.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
     public static readonly IReadOnlyDictionary<string, string> Formats = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
+        ["ncm"] = "2.6.0",
         ["hgt"] = "2.6.0",
         ["blp"] = "2.6.0",
         ["jef"] = "2.6.0",

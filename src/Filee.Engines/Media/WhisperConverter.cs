@@ -143,10 +143,13 @@ public sealed partial class WhisperConverter : IConverter
 
         // 1. Extract 16kHz mono WAV for Whisper inference (works for both video and audio files)
         var audioWav = Path.Combine(step.WorkDirectory, $"whisper_audio_{Guid.NewGuid():N}.wav");
+        var input = step.From == "ncm"
+            ? await NcmAudio.PrepareAsync(step.InputPath, step.WorkDirectory, ffmpeg, cancellationToken, keepTags: false)
+            : MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice);
         var extractArgs = new[]
         {
             "-hide_banner", "-nostdin", "-nostats", "-v", "error", "-y",
-            "-i", MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice),
+            "-i", input,
             "-vn", "-ar", "16000", "-ac", "1",
             "-progress", "pipe:1",
             audioWav

@@ -133,7 +133,7 @@ public class BuiltInDataTests
             else if (preset.IsCopyToFolder)
                 Assert.Equal(Preset.CopyTarget, preset.TargetFormat);
             else
-                Assert.True(preset.TargetFormat == BuiltInData.SameAsSource || FormatRegistry.FindById(preset.TargetFormat) is not null, preset.Id);
+                Assert.True(preset.TargetFormat is BuiltInData.SameAsSource or BuiltInData.SameAsAudio || FormatRegistry.FindById(preset.TargetFormat) is not null, preset.Id);
         }
     }
 

@@ -28,12 +28,15 @@ public static class GalleryExport
         foreach (var group in library.Where(p => p.IsGroup && ids.Contains(p.Id)).ToList())
             ids.UnionWith(group.SubPresetIds);
         var presets = library.Where(p => ids.Contains(p.Id)).ToList();
+        var shared = profile?.Clone();
+        if (shared is not null)
+            shared.NcmInitialized = false;
         var json = JsonSerializer.SerializeToUtf8Bytes(new PresetBundle
         {
             SettingsSchema = AppSettings.CurrentSchemaVersion,
             Language = language is not null && SharedPresetFolderCheck.Languages.Contains(language) ? language : null,
             Presets = [.. presets.Select(p => p.ForSharing())],
-            Profiles = profile is null ? [] : [profile.Clone()],
+            Profiles = shared is null ? [] : [shared],
         }, FileeJsonContext.Default.PresetBundle);
         return new GalleryExportFile(json, presets, SharedBundleCheck.Check(json));
     }

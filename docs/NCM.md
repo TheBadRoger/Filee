@@ -2,6 +2,23 @@
 
 仓库为 TheBadRoger/Filee。默认分支设为 `ncm`，定制提交、PR 和版本标签都从这里开始。保持 `main` 与 KnifeLemon/Filee 的 main 一致，禁止把 ncm 合回 main。不要在 GitHub 的 Sync fork 中对 ncm 选择丢弃提交。
 
+## 转换网易云音乐文件
+
+在“设置 → 转换引擎”中确认 FFmpeg 已就绪。按住 Ctrl 拖动一个或多个 `.ncm` 文件，在默认音频轮盘上选择 MP3、FLAC、M4A、WAV 或“与音频相同的格式”。最后一项会分别识别每首歌，适合混合导出 MP3 和 FLAC。混选 NCM 和普通音频时，请选择一个共同的目标格式。
+
+普通音频的轮盘和自定义布局保持原样。若已自定义轮盘，可以在预设编辑器中选择“与音频相同的格式”，再将预设添加到音频轮盘。
+
+原音频与目标格式相同且未指定改码率、声道或压缩时，Filee 复制音频流。封面和标签会重新封装，文件的整体哈希可能变化。将 MP3 转成 FLAC 无法恢复已经损失的音质。
+
+Filee 在本机读取 NCM 标签、原音轨标签及内嵌的 JPEG 或 PNG 封面。默认尽量保留歌名、全部歌手、专辑、曲序、碟号、日期、歌词等。没有内嵌封面时不会联网补图。MP3、FLAC、M4A、Ogg 和 Opus 可以携带封面，WAV 和裸 AAC 等格式能保存的字段较少。源文件缺少或损坏的元数据可能无法恢复。
+
+命令行也可使用安装包中的 CLI。以下命令将原音频批量导出，或将指定歌曲转换成 Opus。
+
+```powershell
+filee-cli convert --to same-audio "*.ncm"
+filee-cli convert --to opus "歌曲.ncm"
+```
+
 ## 自动同步
 
 1. [Settings](https://github.com/TheBadRoger/Filee/settings) 中确认默认分支是 ncm，在 [Actions](https://github.com/TheBadRoger/Filee/actions) 启用工作流。定时工作流从默认分支运行。

@@ -378,6 +378,7 @@ internal static class SharedPresetRules
         ("name", new StringRule(80)),
         ("nameKey", new StringRule(80, SharedText.NameKey) { Nullable = true }),
         ("extensions", new ListRule(new StringRule(16, SharedText.Extension), 400)),
+        ("ncmInitialized", new LeftOutRule("local migration state for the NCM audio profile")),
         ("isFallback", Flag),
         ("presetIds", new ListRule(new StringRule(64, SharedText.Id), ToolbarProfile.MaxSlices)),
         ("backPresetIds", new ListRule(new StringRule(64, SharedText.Id), ToolbarProfile.MaxSlices) { Nullable = true }),

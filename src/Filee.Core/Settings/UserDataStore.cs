@@ -1322,6 +1322,15 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // Keep the fork's one-time extension migration independent of upstream schema numbers.
+        if (profiles.FirstOrDefault(p => p.Id == "audio" && !p.IsFallback) is { NcmInitialized: false } audio)
+        {
+            LearnExtensions(profiles, out _, ["ncm"]);
+            if (presets.All(p => p.Id != BuiltInData.OriginalAudioId))
+                presets.Add(BuiltInData.OriginalAudio());
+            audio.NcmInitialized = true;
+            changed = true;
+        }
         return changed;
     }
 

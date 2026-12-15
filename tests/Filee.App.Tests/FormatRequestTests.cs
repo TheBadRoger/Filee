@@ -48,11 +48,11 @@ public sealed class FormatRequestTests : IDisposable
         var paths = new[]
         {
             File("song.NCM"), File("other.ncm"), File("photo.jpg"), File("README"), File("track.kgm"), folder,
-            File("a.qmc0"), File("b.mflac"),
+            File("a.qmc0"), File("b.mflac"), File("c.other"),
         };
 
         // Known types, a folder and a file without an extension have nothing to request; at most three per request.
-        Assert.Equal([".ncm", ".kgm", ".qmc0"], FormatRequest.UnknownExtensions(paths));
+        Assert.Equal([".kgm", ".qmc0", ".mflac"], FormatRequest.UnknownExtensions(paths));
     }
 
     [Fact]

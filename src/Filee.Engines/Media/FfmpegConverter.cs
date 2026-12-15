@@ -143,6 +143,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
     public async Task<string> AudioCopyTargetAsync(string path, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (FormatRegistry.Detect(path)?.Id == "ncm")
+            return NcmAudio.OriginalFormat(path);
         var (_, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
         var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.For(path), cancellationToken);
         return info.CopyAudio is { } track ? MediaEncoding.CopyTargetFor(track.Codec) : throw new ConversionRefusedException("error.no_audio");
@@ -151,6 +154,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
+        var ncm = step.From == "ncm";
+        if (ncm)
+        {
+            var path = await NcmAudio.PrepareAsync(step.InputPath, step.WorkDirectory, ffmpeg, cancellationToken,
+                keepTags: !step.Preset.Media.RemoveMetadata, progress: progress);
+            step = step with { InputPath = path, From = FormatRegistry.Detect(path)!.Id };
+        }
         await RequireDemuxerAsync(ffmpeg, step.From);
         if (step.MotionPhoto)
             return await ExtractMotionAsync(step, progress, cancellationToken);
@@ -186,8 +196,14 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             : null;
 
         var media = step.Preset.Media;
+        if (ncm && step.From == step.To)
+        {
+            // Use the normal audio path so the cover follows the copied audio too. Never mutate a shared preset.
+            media = step.Preset.TargetFormat == BuiltInData.SameAsAudio ? new MediaOptions() : media.Clone();
+            media.CopyAudioWhenPossible = true;
+        }
         // "Same format as the audio" (#1490): the sound track as it is, in the format JobQueue read for it.
-        var copy = step.Preset.TargetFormat == BuiltInData.SameAsAudio && !still && info.CopyAudio is { } track && MediaEncoding.AudioTargets.ContainsKey(step.To)
+        var copy = !ncm && step.Preset.TargetFormat == BuiltInData.SameAsAudio && !still && info.CopyAudio is { } track && MediaEncoding.AudioTargets.ContainsKey(step.To)
             ? MediaEncoding.CopyAudio(input, output, step.To, track)
             // "Remove metadata": the streams as they are, in the same format, without tags.
             : media.RemoveMetadata && step.From == step.To && !still
@@ -267,7 +283,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder, bool subtitles) => still
             ? MediaEncoding.PlanStill(input, output, step.To, media, info)
             : MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, cover, encoders, encoder, speed, crop: crop,
-                subtitles: subtitles, image: step.Preset.Image);
+                subtitles: subtitles, image: step.Preset.Image, writeAudioId3: ncm && !media.RemoveMetadata);
         IReadOnlyList<FfmpegPass> Capped(bool subtitles) =>
             bitrate > 0 ? MediaEncoding.AtBitrate(Plan(hardware, subtitles), bitrate, media.ConstantBitrate)
             : kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
@@ -423,7 +439,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             {
                 var clipFormat = FormatRegistry.Detect(inputPaths[i])?.Id;
                 await RequireDemuxerAsync(ffmpeg, clipFormat);
-                var path = MediaInput.For(inputPaths[i], clipFormat, scratch);
+                var path = clipFormat == "ncm"
+                    ? await NcmAudio.PrepareAsync(inputPaths[i], scratch, ffmpeg, cancellationToken, keepTags: false)
+                    : MediaInput.For(inputPaths[i], clipFormat, scratch);
                 clips.Add((path, await MediaInfo.ProbeAsync(ffprobe, path, cancellationToken)));
                 progress?.Report(0.05 * (i + 1) / inputPaths.Count);
             }

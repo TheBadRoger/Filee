@@ -210,10 +210,12 @@ internal static partial class MediaEncoding
     /// A video target keeps the source's subtitle tracks and fonts (<see cref="SubtitleTracks"/>); false converts without
     /// them, the retry after FFmpeg failed with them.
     /// </param>
+    /// <param name="writeAudioId3">Enable optional ID3 tags when exporting music to ADTS AAC or AIFF.</param>
     /// <exception cref="InvalidOperationException">The file lacks the stream the target needs (e.g. no audio track).</exception>
     public static IReadOnlyList<FfmpegPass> Plan(string input, string output, string target, MediaOptions options, MediaInfo info, string workDirectory,
         CoverExtras? cover = null, IReadOnlySet<string>? encoders = null, HardwareEncoder? hardware = null, double animationSpeed = 1,
-        ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null)
+        ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null,
+        bool writeAudioId3 = false)
     {
         if (clip is { } part && VideoTargets.TryGetValue(target, out var clipTarget))
             return [new FfmpegPass(Video(input, output, target, clipTarget, options, info, encoders, hardware, part, clipSeek: clipSeek), 1)];
@@ -228,7 +230,7 @@ internal static partial class MediaEncoding
         if (VideoTargets.TryGetValue(target, out var video))
             return [new FfmpegPass(Video(input, output, target, video, options, info, encoders, hardware, crop: crop, keepSubtitles: subtitles), 1)];
         if (AudioTargets.TryGetValue(target, out var audio))
-            return [new FfmpegPass(Audio(input, output, target, audio, options, info, cover), 1)];
+            return [new FfmpegPass(Audio(input, output, target, audio, options, info, cover, writeAudioId3), 1)];
         if (SubtitleTargets.ContainsKey(target))
             return [new FfmpegPass(Subtitles(input, output, target, info), 1)];
         throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
@@ -990,7 +992,7 @@ internal static partial class MediaEncoding
     // ───────────────────────── Audio ─────────────────────────
 
     private static List<string> Audio(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
-        CoverExtras? extras)
+        CoverExtras? extras, bool writeAudioId3)
     {
         var audio = info.Audio ?? throw new InvalidOperationException("The file has no audio track.");
         // An iPhone ringtone is a part of the sound (at most 40 s): the input is read from where it starts.
@@ -1005,7 +1007,9 @@ internal static partial class MediaEncoding
         args.AddRange(["-map", $"0:a:{audio.Ordinal}"]);
         if (ringtone is { } window)
             args.AddRange(["-t", ClipRange.Ffmpeg(window.Length)]);
-        args.AddRange(CoverArguments(info, target));
+        if (writeAudioId3 && target is "aac" or "aiff")
+            args.AddRange(["-write_id3v2", "1"]);
+        args.AddRange(CoverArguments(info, target, writeAudioId3));
         if (extras is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         if (CanCopyIntoAudio(target, audio, options))
@@ -1030,9 +1034,9 @@ internal static partial class MediaEncoding
     /// PNG are copied as they are, while other codecs (WebP, BMP, GIF, TIFF) are re-encoded to JPEG so containers and
     /// players accept them.
     /// </summary>
-    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target)
+    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target, bool writeAudioId3 = false)
     {
-        if (info.CoverStreamIndex is not { } cover || !CoverTargets.Contains(target))
+        if (info.CoverStreamIndex is not { } cover || !(CoverTargets.Contains(target) || writeAudioId3 && target == "aiff"))
             return [];
         if (info.CoverCodec is null or "mjpeg" or "png")
             return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];

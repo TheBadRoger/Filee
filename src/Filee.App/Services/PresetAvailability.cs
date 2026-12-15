@@ -231,10 +231,10 @@ public sealed class PresetAvailability
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
         }
 
-        // "Same format as the audio" (#1490) copies a video's sound: a picture or a song has no video to take it from.
+        // A video or NCM container can expose its original audio without re-encoding.
         if (preset.TargetFormat == BuiltInData.SameAsAudio)
         {
-            formats = [.. formats.Where(f => f.Category == FormatCategory.Video)];
+            formats = [.. formats.Where(f => f.Category == FormatCategory.Video || f.Id == "ncm")];
             if (formats.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
         }

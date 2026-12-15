@@ -107,6 +107,7 @@
   "error.unsupported_source": "Este tipo de archivo no es compatible",
   "error.empty_file": "El archivo está vacío (0 bytes). Un archivo creado con «Nuevo» en el menú contextual sigue vacío hasta que lo abres en su aplicación y lo guardas",
   "error.no_audio": "El archivo no tiene pista de sonido",
+  "error.ncm_unreadable": "El archivo NCM está dañado o no contiene audio MP3 o FLAC compatible.",
   "error.p7m_unreadable": "No es un archivo firmado .p7m que Filee pueda abrir, o está dañado",
   "error.p7m_detached": "Este .p7m solo contiene la firma, no el archivo firmado. Convierte el archivo que firma",
   "error.p7m_encrypted": "Este .p7m está cifrado, no solo firmado: solo lo abre la clave del destinatario",

@@ -1147,7 +1147,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (target == BuiltInData.SameAsAudio)
         {
             var reader = _catalog.All.OfType<IAudioCopyTarget>().FirstOrDefault();
-            if (from.Category != FormatCategory.Video || reader is null || reader is IConverter { } engine && !engine.GetStatus().IsAvailable)
+            if ((from.Category != FormatCategory.Video && from.Id != "ncm") || reader is null || reader is IConverter { } engine && !engine.GetStatus().IsAvailable)
                 return Fail(file, "error.no_route", $"{from.Id} → mka", new RouteRequest(from.Id, "mka"));
             try
             {

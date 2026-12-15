@@ -113,6 +113,7 @@
   "error.unsupported_source": "Loại tệp này không được hỗ trợ",
   "error.empty_file": "Tệp trống (0 byte). Tệp tạo bằng “Mới” trong menu chuột phải sẽ trống cho đến khi bạn mở nó trong ứng dụng tương ứng và lưu lại",
   "error.no_audio": "Tệp không có rãnh âm thanh",
+  "error.ncm_unreadable": "Tệp NCM bị hỏng hoặc không chứa âm thanh MP3 hay FLAC được hỗ trợ.",
   "error.p7m_unreadable": "Đây không phải tệp .p7m đã ký mà Filee mở được, hoặc tệp bị hỏng",
   "error.p7m_detached": "Tệp .p7m này chỉ chứa chữ ký, không chứa tệp đã ký. Hãy chuyển đổi tệp mà nó ký",
   "error.p7m_encrypted": "Tệp .p7m này được mã hóa chứ không chỉ được ký: chỉ khóa của người nhận mới mở được",

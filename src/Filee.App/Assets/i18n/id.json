@@ -107,6 +107,7 @@
   "error.unsupported_source": "Jenis file ini tidak didukung",
   "error.empty_file": "File kosong (0 bita). File yang dibuat dengan opsi “Baru” di menu klik kanan tetap kosong sampai Anda membukanya di aplikasinya dan menyimpannya",
   "error.no_audio": "File tidak memiliki trek suara",
+  "error.ncm_unreadable": "Berkas NCM rusak atau tidak berisi audio MP3 atau FLAC yang didukung.",
   "error.p7m_unreadable": "Ini bukan file .p7m bertanda tangan yang bisa dibuka Filee, atau file rusak",
   "error.p7m_detached": ".p7m ini hanya berisi tanda tangan, bukan file yang ditandatangani. Konversikan file yang ditandatanganinya",
   "error.p7m_encrypted": ".p7m ini dienkripsi, bukan hanya ditandatangani: hanya kunci penerima yang bisa membukanya",

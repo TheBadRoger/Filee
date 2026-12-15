@@ -309,6 +309,7 @@ public static class FormatRegistry
         new("h264", "H.264", FormatCategory.Video, ["h264", "264"], Writable: false),
 
         // Audio
+        new("ncm", "NCM (NetEase Cloud Music)", FormatCategory.Audio, ["ncm"], Writable: false),
         new("mp3", "MP3", FormatCategory.Audio, ["mp3"]),
         new("m4a", "M4A", FormatCategory.Audio, ["m4a"]),
         new("m4b", "M4B", FormatCategory.Audio, ["m4b"]),

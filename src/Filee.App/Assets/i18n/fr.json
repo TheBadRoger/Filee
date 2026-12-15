@@ -113,6 +113,7 @@
   "error.unsupported_source": "Ce type de fichier n'est pas pris en charge",
   "error.empty_file": "Le fichier est vide (0 octet). Un fichier créé avec « Nouveau » dans le menu contextuel reste vide tant que vous ne l'avez pas ouvert et enregistré dans son application",
   "error.no_audio": "Le fichier n'a pas de piste son",
+  "error.ncm_unreadable": "Ce fichier NCM est endommagé ou ne contient pas de piste MP3 ou FLAC prise en charge.",
   "error.p7m_unreadable": "Ce n'est pas un fichier signé .p7m que Filee peut ouvrir, ou il est endommagé",
   "error.p7m_detached": "Ce .p7m ne contient que la signature, pas le fichier signé. Convertissez plutôt le fichier qu'il signe",
   "error.p7m_encrypted": "Ce .p7m est chiffré, pas seulement signé : seule la clé du destinataire peut l'ouvrir",

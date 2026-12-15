@@ -243,7 +243,15 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         LabelScale = ToolbarProfile.ClampLabelScale(profile?.LabelScale ?? 1);
         DefaultShow = profile?.LabelShow ?? LabelShow.Auto;
         // Both faces follow the same rule: a slice that can't convert these files is greyed out and says why.
-        _front = BuildFace(profile?.PresetIds ?? [], formats, off);
+        var front = profile?.PresetIds ?? [];
+        // Only extend the stock audio face for this drop. Keep saved layouts and ordinary audio drops unchanged.
+        if (profile?.Id == "audio" && formats.Any(f => f.Id == "ncm") && front.SequenceEqual(BuiltInData.AudioFront()))
+        {
+            front = [.. front, "to-flac"];
+            if (formats.Count == 1)
+                front.Add(BuiltInData.OriginalAudioId);
+        }
+        _front = BuildFace(front, formats, off);
         (_back, _backIds, _formats, _off) = (null, [.. profile?.BackPresetIds ?? []], formats, off);
         var load = ++_loads;
         if (backFace)

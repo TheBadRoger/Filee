@@ -107,6 +107,7 @@
   "error.unsupported_source": "Dieser Dateityp wird nicht unterstützt",
   "error.empty_file": "Die Datei ist leer (0 Bytes). Eine über „Neu“ im Kontextmenü erstellte Datei bleibt leer, bis du sie in ihrem Programm öffnest und speicherst",
   "error.no_audio": "Die Datei hat keine Tonspur",
+  "error.ncm_unreadable": "Die NCM-Datei ist beschädigt oder enthält kein unterstütztes MP3- oder FLAC-Audio.",
   "error.p7m_unreadable": "Das ist keine signierte .p7m-Datei, die Filee öffnen kann, oder sie ist beschädigt",
   "error.p7m_detached": "Diese .p7m enthält nur die Signatur, nicht die signierte Datei. Konvertiere stattdessen die Datei, die sie signiert",
   "error.p7m_encrypted": "Diese .p7m ist verschlüsselt, nicht nur signiert: Nur der Schlüssel des Empfängers öffnet sie",

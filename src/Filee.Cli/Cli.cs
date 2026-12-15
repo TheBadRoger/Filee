@@ -278,7 +278,7 @@ internal static class Cli
             WriteStrings(json, "needsEngines", packages);
     }
 
-    /// <summary>"--to same-audio": a video's sound as it is, in the format of its codec (#1490).</summary>
+    /// <summary>"--to same-audio": original audio from a video or NCM container, in the format of its codec.</summary>
     internal const string SameAudioName = "same-audio";
 
     /// <summary>A preset's target as the CLI names it.</summary>

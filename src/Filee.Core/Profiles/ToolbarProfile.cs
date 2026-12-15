@@ -28,6 +28,10 @@ public sealed class ToolbarProfile
     /// </summary>
     public List<string> Extensions { get; set; } = [];
 
+    /// <summary>The NCM fork has offered .ncm to this audio profile. Respect later manual removals.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NcmInitialized { get; set; }
+
     /// <summary>
     /// A "mixed files" profile: used when the dropped files span several profiles (or match none). Several may exist,
     /// each limited to its <see cref="Extensions"/>; one with no extensions takes every other mixed selection
@@ -77,6 +81,7 @@ public sealed class ToolbarProfile
         Name = Name,
         NameKey = NameKey,
         Extensions = [.. Extensions],
+        NcmInitialized = NcmInitialized,
         IsFallback = IsFallback,
         PresetIds = [.. PresetIds],
         BackPresetIds = BackPresetIds is null ? null : [.. BackPresetIds],

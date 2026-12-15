@@ -190,15 +190,43 @@ public class DefaultPlacementTests(ITestOutputHelper output)
     }
 
     [AvaloniaFact]
-    public void Same_format_as_the_audio_takes_videos_only()
+    public void Ncm_drag_offers_original_audio_and_flac_without_changing_other_drops_or_custom_layouts()
+    {
+        TestServices.EnsureInitialized("zh-CN");
+        var loc = AppHost.Get<ILocalizer>();
+        var catalog = new ConverterCatalog([new FakeConverter("ffmpeg", ("ncm", "mka"), ("ncm", "flac"),
+            ("ncm", "mp3"), ("mp3", "flac"), ("mp3", "mp3"))]);
+        var store = new Filee.Core.Settings.UserDataStore(Path.GetTempPath());
+        var radial = new Filee.App.ViewModels.RadialViewModel(store, loc, Availability(catalog, loc));
+        var audio = store.Profiles.Single(p => p.Id == "audio");
+        var saved = audio.PresetIds.ToArray();
+        radial.Load(["第一首.NCM", "第二首.ncm"], clickMode: false);
+        Assert.Contains(radial.Items, i => i.Id == "to-mp3" && i.IsEnabled);
+        Assert.Contains(radial.Items, i => i.Id == "to-flac" && i.IsEnabled);
+        var index = radial.Presets.ToList().FindIndex(p => p.Id == BuiltInData.OriginalAudioId);
+        Assert.Equal(BuiltInData.SameAsAudio, radial.PresetAt(index, -1)?.TargetFormat);
+        Assert.Equal(saved, audio.PresetIds);
+        radial.Load(["一.ncm", "二.mp3"], clickMode: false);
+        Assert.DoesNotContain(radial.Items, i => i.Id == BuiltInData.OriginalAudioId);
+        Assert.Contains(radial.Items, i => i.Id == "to-flac" && i.IsEnabled);
+        radial.Load(["二.mp3"], clickMode: false);
+        Assert.Equal(saved, radial.Items.Select(i => i.Id));
+        audio.PresetIds = ["to-wav", "to-mp3"];
+        radial.Load(["一.ncm"], clickMode: false);
+        Assert.Equal(audio.PresetIds, radial.Items.Select(i => i.Id));
+    }
+
+    [AvaloniaFact]
+    public void Same_format_as_the_audio_takes_videos_and_ncm()
     {
         // #1490: the sound's format is read from each file; FFmpeg's video → MKA says whether it can be copied out.
         TestServices.EnsureInitialized("en");
         var loc = AppHost.Get<ILocalizer>();
         var preset = new Preset { TargetFormat = BuiltInData.SameAsAudio };
-        var catalog = new ConverterCatalog([new FakeConverter("ffmpeg", ("mp4", "mka"), ("mp3", "mka"))]);
+        var catalog = new ConverterCatalog([new FakeConverter("ffmpeg", ("mp4", "mka"), ("mp3", "mka"), ("ncm", "mka"))]);
         var availability = Availability(catalog, loc);
 
+        Assert.Null(availability.Check(preset, [FormatRegistry.Get("ncm")]));
         Assert.Null(availability.Check(preset, [FormatRegistry.Get("mp4")]));
         Assert.Null(availability.Check(preset, [FormatRegistry.Get("mp4"), FormatRegistry.Get("png")]));
         Assert.Equal(loc["error.unsupported_source"], availability.Check(preset, [FormatRegistry.Get("mp3")]));

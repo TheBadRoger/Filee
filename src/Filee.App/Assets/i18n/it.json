@@ -106,6 +106,7 @@
 "error.unsupported_source": "Questo tipo di file non è supportato",
 "error.empty_file": "Il file è vuoto (0 byte). Un file creato con “Nuovo” nel menu del clic destro resta vuoto finché non lo apri nella sua app e lo salvi",
 "error.no_audio": "Il file non ha una traccia audio",
+  "error.ncm_unreadable": "Il file NCM è danneggiato o non contiene audio MP3 o FLAC supportato.",
 "error.p7m_unreadable": "Non è un file firmato .p7m che Filee riesce ad aprire, oppure è danneggiato",
 "error.p7m_detached": "Questo .p7m contiene solo la firma, non il file firmato. Converti invece il file che firma",
 "error.p7m_encrypted": "Questo .p7m è cifrato, non solo firmato: solo la chiave del destinatario può aprirlo",

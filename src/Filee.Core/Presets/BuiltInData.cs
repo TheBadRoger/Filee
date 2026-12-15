@@ -17,6 +17,12 @@ public static class BuiltInData
     /// </summary>
     public const string SameAsAudio = "*audio";
 
+    public const string OriginalAudioId = "original-audio";
+
+    public static Preset OriginalAudio() => new() { Id = OriginalAudioId, NameKey = "presets.same_as_audio", TargetFormat = SameAsAudio };
+
+    public static List<string> AudioFront() => ["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"];
+
     /// <summary>The "iPhone ringtone" preset (#1291): an M4R of at most 40 seconds, from where its Start field says.</summary>
     public const string RingtoneId = "iphone-ringtone";
 
@@ -72,6 +78,7 @@ public static class BuiltInData
             Image = { RemoveBackground = true }, Output = { FileNamePattern = "{name}_transparent" },
         },
         .. TrimPresets(),
+        OriginalAudio(),
         new()
         {
             Id = "translate",
@@ -886,7 +893,7 @@ public static class BuiltInData
                 // Every frame as pictures stays behind a flip: a missed front slice must not create thousands of files.
                 "video" => (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"],
                     ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
-                "audio" => (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"],
+                "audio" => (AudioFront(),
                     ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
                 "subtitles" => (["to-srt", "to-vtt"], ["zip-all"]),
                 "vector" => (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "to-dxf", "zip-all"]),
@@ -1032,7 +1039,7 @@ public static class BuiltInData
         },
         new()
         {
-            Id = "audio", NameKey = "profile.audio",
+            Id = "audio", NameKey = "profile.audio", NcmInitialized = true,
             Extensions = ExtensionsOf(FormatCategory.Audio),
             PresetIds = ["to-mp3", "mp3-128", "to-m4a", "to-wav", "to-flac", "to-ogg", "to-opus", "to-aac", "caption-video"],
             BackPresetIds = ["to-alac", "compress-audio", "merge-audio", "remove-metadata", "zip-all"],
