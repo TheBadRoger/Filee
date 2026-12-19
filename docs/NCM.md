@@ -22,9 +22,9 @@ filee-cli convert --to opus "歌曲.ncm"
 ## 自动同步
 
 1. [Settings](https://github.com/TheBadRoger/Filee/settings) 中确认默认分支是 ncm，在 [Actions](https://github.com/TheBadRoger/Filee/actions) 启用工作流。定时工作流从默认分支运行。
-2. [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml) 计划每 5 分钟运行，也可选 `ncm` 点 Run workflow。GitHub 可能延迟调度，长期不活跃时需重新启用。先快进 `main`，再把上游同一提交合到 `ncm`，不强推。即使没有代码变化，每轮同步成功后也会检查上游正式版。
-3. 同步任务使用 GitHub 的 `merge-upstream` 接口更新 `main`，随后核对提交。默认使用 `GITHUB_TOKEN`，自动合入 `ncm` 时保留定制版的 `.github/workflows`，其余冲突会停止同步。可用 `git diff origin/ncm origin/main -- .github/workflows` 检查上游的工作流变更并按需移植。
-4. 如需自动合并工作流文件，可在 Settings → Secrets and variables → Actions 添加 `UPSTREAM_SYNC_TOKEN`。使用仅授权此仓库的 fine-grained PAT，授予 Contents 和 Workflows 读写权限，到期后更换。分支规则也要允许对应身份推送。默认令牌推送通常不会触发 push CI。
+2. [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml) 按北京时间 08:17 每三天检查一次（`17 0 */3 * *`）。GitHub 的日期步长从每月 1 日重新计算，跨月间隔可能短于三天。调度可能延迟，也可在 `ncm` 上手动运行。即使代码没有变化，每轮同步成功后也会检查上游正式版。
+3. 同步任务先用 GitHub 的 `merge-upstream` 接口快进 `main` 并核对提交，再合入 `ncm`。自动合并始终保留 `ncm` 的 `.github/workflows`，避免重新引入上游 CI 和跨平台构建。其余冲突会停止同步。需要移植上游工作流改动时可用 `git diff origin/ncm origin/main -- .github/workflows` 查看。
+4. 默认使用 `GITHUB_TOKEN`。如需指定同步身份，可配置仅授权本仓库的 `UPSTREAM_SYNC_TOKEN`。两种方式都会保留定制版工作流。
 
 ## 日常开发与冲突
 
@@ -43,8 +43,13 @@ git switch -c feature/my-change
 git switch ncm
 git pull --ff-only origin ncm
 git fetch --no-tags upstream main
-git merge --no-ff upstream/main
-# 如有冲突，逐个解决，git add 这些文件后执行 git merge --continue
+git merge --no-ff --no-commit upstream/main
+# 确认已进入合并状态后，保留定制版工作流
+git add -A -- .github/workflows
+git restore --source=HEAD --staged --worktree -- .github/workflows
+git diff --cached --exit-code HEAD -- .github/workflows
+# 解决其余冲突并用 git add 暂存，检查后提交
+git merge --continue
 dotnet test tests/Filee.App.Tests --filter FullyQualifiedName~UpdateService
 git push origin ncm
 ```
@@ -57,9 +62,9 @@ git push origin ncm
 
 安装包沿用上游 Release 的版本号，源码取自本轮同步后的 `ncm`，会包含该分支已经合入的后续改动。若两次检查之间上游发布多个版本，只跟进最新正式版。需要立即检查或修复后重试时，在 Actions 中对 `ncm` 运行 [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml)。
 
-工作流先检查现有版本，再运行 Core、NCM、轮盘及更新签名测试，构建 Windows x64 安装包和便携包。独立任务复核两份 SHA-256 后签名，上传安装包、便携包、校验清单及其 `.sig`，最后发布为 [最新正式版](https://github.com/TheBadRoger/Filee/releases/latest)。发布标签指向本次构建的提交。自动创建的标签使用内置令牌，不会再触发上游的跨平台 Release 流程。
+日常推送、PR 和打标签都不运行 CI 测试或构建。只有同步任务检测到符合条件的上游新正式版时，才会直接打包 Windows x64 安装包和便携包。发布过程不运行测试。独立签名任务会复核两份 SHA-256，上传两个包、校验清单和 `.sig`，再发布为 [最新正式版](https://github.com/TheBadRoger/Filee/releases/latest)。标签指向实际构建的提交。
 
-同版本或旧版本会跳过。若上传中断，先检查 Releases 中的草稿和已有标签，确认属于失败的构建后再处理，避免覆盖已发布文件。原有手动推送 `v*` 标签的 Release 工作流仅用于另行规划的跨平台签名发布，请勿对同一版本同时使用两条流程。
+同版本或旧版本会跳过。若上传中断，先检查 Releases 中的草稿和已有标签，确认属于失败的构建后再处理，避免覆盖已发布文件。
 
 ## 更新签名
 

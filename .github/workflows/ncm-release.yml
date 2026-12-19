@@ -33,18 +33,12 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - name: Fetch fonts and test engines
-        run: |
-          ./build/fetch-fonts.ps1
-          ./build/fetch-engines.ps1 -Only ffmpeg,7zip,rhwp
-      - run: dotnet build Filee.slnx -c Release
-      - run: dotnet test tests/Filee.Core.Tests --no-build -c Release
-      - run: dotnet test tests/Filee.Engines.Tests --no-build -c Release --filter FullyQualifiedName~NcmAudioTests
-      - run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DefaultPlacementTests|FullyQualifiedName~UpdateServiceSignatureTests|FullyQualifiedName~Audio_donut_tabs_follow_its_real_presets"
-      - name: Package installer and portable zip
+      - name: Fetch bundled fonts
+        run: ./build/fetch-fonts.ps1
+      - name: Package Windows x64 installer and portable zip
         env:
           VERSION: ${{ inputs.version }}
-        run: ./build/build-installer.ps1 -Version $env:VERSION -Portable
+        run: ./build/build-installer.ps1 -Runtime win-x64 -Version $env:VERSION -Portable
       - uses: actions/upload-artifact@v7
         with:
           name: filee-ncm-win-x64

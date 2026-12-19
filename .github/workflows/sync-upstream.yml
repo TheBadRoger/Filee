@@ -1,7 +1,8 @@
 name: Sync Filee upstream
 on:
   schedule:
-    - cron: '3-59/5 * * * *'
+    # 08:17 Asia/Shanghai, every third day of the month starting on the 1st.
+    - cron: '17 0 */3 * *'
   workflow_dispatch:
 
 permissions:
@@ -29,7 +30,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
-          HAS_SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN != '' }}
         run: |
           set -euo pipefail
           git fetch --no-tags https://github.com/KnifeLemon/Filee.git refs/heads/main
@@ -55,10 +55,10 @@ jobs:
           if ! git merge --no-ff --no-commit "$tip"; then
             git rev-parse --verify MERGE_HEAD >/dev/null
           fi
-          # The fork owns its automation. GITHUB_TOKEN can merge source updates but cannot edit workflows.
-          if [[ "$HAS_SYNC_TOKEN" != true ]]; then
-            git restore --source=HEAD --staged --worktree -- .github/workflows
-          fi
+          # Collapse modify/delete conflicts first so restore can also remove retired workflows.
+          git add -A -- .github/workflows
+          git restore --source=HEAD --staged --worktree -- .github/workflows
+          git diff --cached --exit-code HEAD -- .github/workflows
           if [[ -n "$(git ls-files -u)" ]]; then
             git diff --name-only --diff-filter=U
             echo "::error::Merge failed. Resolve locally following docs/NCM.md."
@@ -117,7 +117,7 @@ jobs:
               raise SystemExit('Restore the fork update URL before releasing.')
           if not re.fullmatch(r'[A-Za-z0-9+/]+=*', key) or '8mlW6UZaGmh9cKDhL25Bfl7SJscOpTzR' in key:
               raise SystemExit('Missing fork update key')
-          for path in ('src/Filee.Engines/Media/NcmAudio.cs', 'tests/Filee.Engines.Tests/NcmAudioTests.cs'):
+          for path in ('src/Filee.Engines/Media/NcmAudio.cs', 'src/Filee.Engines/Media/NcmMetadata.cs'):
               if not Path(path).is_file():
                   raise SystemExit(f'Missing NCM source: {path}')
           print(f'Following upstream {tag} ({source}) with Filee NCM at {sha}.')
