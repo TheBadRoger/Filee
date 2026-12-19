@@ -14,6 +14,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
 using Microsoft.Extensions.Logging;
@@ -30,7 +31,7 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Scans and pictures → searchable PDF, and Blu-ray picture subtitles (.sup) → SRT / TXT, through Tesseract.</summary>
+/// <summary>Scans and pictures → searchable PDF, and Blu-ray (.sup) and DVD (.iso) picture subtitles → SRT / TXT, through Tesseract.</summary>
 public sealed class TesseractConverter(ILogger? logger = null) : IConverter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
@@ -74,6 +75,13 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         // Blu-ray picture subtitles (.sup) always need OCR, so these are ordinary edges (not gated by PdfOptions.Ocr).
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
+        // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg), from a
+        // disc image or a DVD folder's IFO. Only for the image or IFO that was dropped: BIN/CUE becomes an ISO too, and a
+        // .cue isn't a subtitle source.
+        new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]),
+        new(DvdVideoIso.Format, "txt", DirectOnly: true),
+        new(DvdVideoIso.IfoFormat, "srt", Sources: [DvdVideoIso.IfoFormat]),
+        new(DvdVideoIso.IfoFormat, "txt", DirectOnly: true),
     ];
 
     public EngineStatus GetStatus()
@@ -102,6 +110,8 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
                 return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, supScratch, joinedCodes, names, onDone, ct);
             }, progress, cancellationToken, logger);
         }
+        if (DvdVideoIso.IsFormat(step.From))
+            return await SubtitleOcr.ConvertDvdAsync(step, TrackRecognizers(tesseract, languages), progress, cancellationToken, logger);
 
         var data = await LanguageDataAsync(languages, OcrLanguages.EnsureAsync, cancellationToken);
         var scratch = Path.Combine(step.WorkDirectory, "ocr-" + Guid.NewGuid().ToString("N")[..8]);
@@ -138,6 +148,23 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         progress?.Report(1);
         return [output];
     }
+
+    /// <summary>
+    /// The recognizer for a picture subtitle track (a DVD's, a video's), from the track's language as the disc or video
+    /// gives it (<c>fre</c>): that language when Tesseract has it, else <paramref name="languages"/> (the preset's).
+    /// </summary>
+    internal static Func<string?, CancellationToken, Task<Recognizer>> TrackRecognizers(string tesseract, IReadOnlyList<OcrLanguage> languages) =>
+        async (track, cancellationToken) =>
+        {
+            IReadOnlyList<OcrLanguage> read = DvdSubtitles.OcrLanguageOf(track) is { } code ? [OcrLanguages.Find(code)!] : languages;
+            var dataFiles = await LanguageDataAsync(read, OcrLanguages.EnsureAsync, cancellationToken);
+            var joinedCodes = OcrLanguages.Join(read.Select(l => l.Code));
+            return (scratch, names, onDone, token) =>
+            {
+                CopyTessdata(scratch, dataFiles);
+                return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, scratch, joinedCodes, names, onDone, token);
+            };
+        };
 
     /// <summary>
     /// The data file of each language, one after the other as <paramref name="ensure"/> downloads what is missing
@@ -267,7 +294,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
     internal static async Task RecognizePdfAsync(ConversionStep step, string scratch, string output, int parallel,
         Func<string, string, CancellationToken, Task> recognize, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var bytes = await File.ReadAllBytesAsync(step.InputPath, cancellationToken);
+        var bytes = PdfPreflight.Checked(await File.ReadAllBytesAsync(step.InputPath, cancellationToken), cancellationToken, forPdfPig: true);
         var hasText = PagesWithText(step.InputPath);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, hasText.Count);
         var scans = pages.Where(p => !hasText[p]).ToList();
@@ -328,8 +355,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         }
         await Task.WhenAll(runs);
 
-        // A new document: the pages and the document information come along (not when the preset removes metadata),
-        // bookmarks and form fields don't.
+        // Rebuild the PDF and carry the bookmarks over once all replacement pages are known.
         using var source = PdfSharpConverter.Open(step.InputPath, PdfDocumentOpenMode.Import);
         using var result = new PdfDocument();
         if (!step.Preset.Pdf.RemoveMetadata)
@@ -340,19 +366,26 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             result.Info.Keywords = source.Info.Keywords;
         }
         var recognized = new List<PdfDocument>();
+        // A page tree may list one page twice: bookmarks go to its first copy.
+        var outputPages = new Dictionary<PdfObjectID, PdfPage>();
         try
         {
             foreach (var page in pages)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                var original = source.Pages[page];
                 if (hasText[page])
                 {
-                    result.AddPage(source.Pages[page]);
+                    outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(original));
                     continue;
                 }
                 var scan = PdfReader.Open(Path.Combine(scratch, $"p{page}.pdf"), PdfDocumentOpenMode.Import);
                 recognized.Add(scan);
-                result.AddPage(scan.Pages[0]);
+                outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(scan.Pages[0]));
             }
+            var structure = new PdfMergeStructure(result, new());
+            structure.CarryBookmarks(source, outputPages, cancellationToken, partial: pages.Count < source.PageCount);
+            structure.Write(cancellationToken);
             PdfSharpConverter.SaveDated(result, output);
         }
         finally

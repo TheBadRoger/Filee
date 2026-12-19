@@ -1,5 +1,6 @@
 // General settings: language, start-up, Explorer integration, preset library import/export. Updates are on the About page.
 
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
@@ -61,6 +62,11 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         _allowLocalNetwork = store.Settings.BrowserDrops.AllowLocalNetwork;
         _proxy = store.Settings.Proxy ?? "";
         _zipGeoResults = store.Settings.ZipGeoResults;
+        var imageParallelism = AppSettings.NormalizeImageParallelism(store.Settings.ImageParallelism);
+        ImageParallelismChoices = AppSettings.ImageParallelismChoices(Environment.ProcessorCount, imageParallelism)
+            .Select(v => new Choice<int>(v, v == 0 ? loc["general.image_parallelism_auto"] : v.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
+        _imageParallelism = ImageParallelismChoices.First(c => c.Value == imageParallelism);
         CloseChoices = Enum.GetValues<CloseAction>().Select(v => new Choice<CloseAction>(v, loc[$"general.close.{v}"])).ToList();
         _closeChoice = CloseChoices.First(c => c.Value == store.Settings.CloseAction);
         store.SettingsChanged += OnSettingsChanged;
@@ -113,6 +119,17 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _collectDroppedFiles;
     [ObservableProperty] private bool _zipGeoResults;
 
+    /// <summary>Choices for how many ImageMagick picture conversions run at once (0 = Auto).</summary>
+    public IReadOnlyList<Choice<int>> ImageParallelismChoices { get; }
+
+    [ObservableProperty] private Choice<int> _imageParallelism;
+
+    partial void OnImageParallelismChanged(Choice<int>? oldValue, Choice<int> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => ImageParallelism = v))
+            Save(s => s.ImageParallelism = newValue.Value);
+    }
+
     /// <summary>Where files dragged from a browser are saved; empty for the Downloads folder.</summary>
     [ObservableProperty] private string _browserFolder;
 
@@ -162,6 +179,10 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     {
         if (CloseChoice.Value != _store.Settings.CloseAction)
             CloseChoice = CloseChoices.First(c => c.Value == _store.Settings.CloseAction);
+        var imageParallelism = AppSettings.NormalizeImageParallelism(_store.Settings.ImageParallelism);
+        if (ImageParallelism.Value != imageParallelism
+            && ImageParallelismChoices.FirstOrDefault(c => c.Value == imageParallelism) is { } choice)
+            ImageParallelism = choice;
     }
 
     public void Dispose() => _store.SettingsChanged -= OnSettingsChanged;
@@ -350,18 +371,44 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenDataFolder() => _platform.RevealInFileManager(_store.Directory);
 
-    public void Export(string path)
+    public void Export(string path, BundleParts parts)
     {
-        _store.Export(path);
+        _store.Export(path, parts);
         LibraryMessage = Path.GetFileName(path);
     }
 
-    public void Import(string path)
+    /// <summary>
+    /// The parts a file has (presets and toolbars, app settings), to ask what to take from it only when it has both; null,
+    /// with the reason in <see cref="LibraryMessage"/>, when it can't be read.
+    /// </summary>
+    public BundleParts? PartsIn(string path)
     {
         try
         {
-            var count = _store.Import(path);
-            LibraryMessage = _loc.Format("general.imported", count);
+            return UserDataStore.PartsOf(UserDataStore.ReadBundle(path));
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            LibraryMessage = ex.Message;
+            return null;
+        }
+    }
+
+    public void Import(string path, BundleParts parts)
+    {
+        try
+        {
+            var result = _store.Import(path, parts);
+            var said = new List<string>();
+            if (result.Items > 0 || !result.SettingsApplied)
+                said.Add(_loc.Format("general.imported", result.Items));
+            if (result.SettingsApplied)
+                said.Add(_loc["general.imported_settings"]);
+            LibraryMessage = string.Join(" · ", said);
+        }
+        catch (SettingsFromNewerFileeException)
+        {
+            LibraryMessage = _loc["general.settings_too_new"];
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidDataException)
         {

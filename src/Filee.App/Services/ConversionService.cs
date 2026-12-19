@@ -121,6 +121,8 @@ public sealed class ConversionService
         {
             // A file that came in through a shortcut is saved next to the shortcut, not next to its target (#1706).
             preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
+            // A DVD in the drive (#1606) is named after the disc and saved in Downloads: the disc can't be written.
+            preset = Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, files, _platform.DownloadsFolder);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
         var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
@@ -283,6 +285,17 @@ public sealed class ConversionService
         var job = await finished.Task;
         _waiting.TryRemove(job.Id, out _);
         return job;
+    }
+
+    /// <summary>Completes when <paramref name="vm"/>'s job has ended, however it ended.</summary>
+    public async Task WhenFinished(JobViewModel vm)
+    {
+        var finished = _waiting.GetOrAdd(vm.Job.Id, _ => new TaskCompletionSource<ConversionJob>(TaskCreationOptions.RunContinuationsAsynchronously));
+        // The job may have finished before the wait was registered.
+        if (vm.Job.State is not (JobState.Queued or JobState.Running))
+            finished.TrySetResult(vm.Job);
+        await finished.Task;
+        _waiting.TryRemove(vm.Job.Id, out _);
     }
 
     /// <summary>Moves a job into the toast window (no-op if it is already there or gone).</summary>

@@ -19,29 +19,408 @@ change, a language may repeat; a language without lines shows the English ones):
 Rename this heading to the version number when you release it.
 
 <!-- update
-level: recommended
-ko: 배경 추가 도구에서 JPEG XL(.jxl) 사진도 배경으로 고를 수 있어요
-en: Add background takes JPEG XL (.jxl) pictures as the picture behind
-zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
-ko: 메타데이터 창이 지난번 위치와 크기로 열려요
-en: The Metadata window opens where it was last time, at the same size
-ko: PDF를 합치거나 페이지 편집기로 다시 만들어도 첨부 파일이 남아요
-en: Merged PDFs and PDFs saved from the page editor keep their attachments
-ko: 문자 집합 표시가 없는 한국어 HTML 문서를 한국어 Windows가 아닌 PC에서도 깨지지 않게 읽어요
-en: An HTML page in Korean with no charset is read correctly on a PC that isn't set to Korean
-ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 포함)을 깨지지 않게 읽어요
-en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
-ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
-en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+level: required
+ko: 프리셋과 툴바뿐 아니라 앱 설정(테마, 단축키, 언어, 엔진 우선순위 등)도 파일로 내보내고 가져올 수 있어요
+ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm, .ilbm, .iff), TypeScript React 코드(.tsx)
+ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
+ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
+en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
+en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
+en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
+en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
+zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
+zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
+zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
+zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
 -->
 
 ### New tools and features
+
+- **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
+  now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,
+  language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
+  to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
+  (#2367)
+
+### New formats
+
+- **SnapGene `.dna` to FASTA and GenBank** (by @YusufMntm, #2259). FASTA holds the sequence. GenBank (`.gb`) also holds
+  its features with their names, direction and notes, and whether the sequence is circular. Add **FASTA** or
+  **GenBank** to the data donut to use them. (#2342)
+
+- **Deluxe Paint pictures (`.lbm`, `.ilbm`, `.iff`)** (by @YusufMntm, #2264). Amiga ILBM pictures, with Extra
+  Half-Brite, HAM6 and HAM8, and MS-DOS PBM ones convert to PNG, JPG and the other image formats, with their
+  transparency and exact pixels. Other IFF files, such as `8SVX` sounds and `ANIM` animations, are refused with a
+  message. (#2344)
+
+- **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
+  code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
+
+### Fixes
+
+- **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
+  failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
+  opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
+  streams converted to MP4, MOV, MKV or WebM also keep each frame's own timing, so 3:2 film from a DVD and 120 fps
+  H.264 keep every frame. (#2360)
+
+- **Searchable PDFs keep their bookmarks** (by @itzsaad09). Recognizing a scanned PDF dropped its bookmarks; they now
+  come along, with their levels, and open the right page. With a page range, bookmarks to pages that aren't in the new
+  PDF are left out. Form fields still don't come along. (#2354)
+
+- **Page ranges typed with other digits work in presets** (by @thegr8dooma, #2352). A PDF preset whose **Pages** was
+  typed as `١-٣` or `1，3` converted every page. It now converts the pages you typed. (#2353)
+
+- **Bold Chinese text looks bold in PDFs** (#2346). Fonts without a bold style of their own, such as SimSun, SimHei,
+  KaiTi and FangSong, get an imitated one in documents converted to PDF or pictures, and it was too thin to see. It is
+  now clearly heavier. Spreadsheets aren't covered yet.
+
+- **PDF to Word: Chinese forms keep their rows and notes** (#1311). Two rows of fields above a table became one
+  paragraph, numbered notes ran together, and text came out slanted when a PDF called its upright font "italic". Rows
+  and notes now stay apart, the text stays upright, and Microsoft YaHei keeps its name, so Word uses that font.
+
+- **The donut's animation stops when the donut closes** (#2374). It could go on behind the hidden window; someone saw
+  Filee keep one processor core busy after a Ctrl+drag that brought no files.
+
+- **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+
+## 2.7.0
+
+<!-- update
+level: required
+ko: PDF 서명: 손으로 그리거나 입력하거나 사진에서 가져온 서명을 PDF 사본에 넣어요
+ko: 카메라 RAW 사진을 미리 보면서 화이트 밸런스, 노출, 그림자 등을 조절하는 RAW 현상 창
+ko: 사진 속 이메일 주소, 전화번호, 카드 번호를 찾아 가려 주는 개인정보 가리기 도구
+ko: PDF를 PPTX로 바꾸면 글자와 그림을 파워포인트에서 고칠 수 있어요. 직접 만들거나 바꾼 프리셋은 예전처럼 쪽을 그림으로 넣어요
+ko: DVD를 드라이브에서 바로 변환하고, DVD와 영상의 그림 자막을 OCR로 읽어 SRT나 TXT로 꺼내요
+ko: 새 형식: Outlook 편지함(.pst), XMind, draw.io, Access(.mdb), GeoPackage, XPS, Final Cut Pro(.fcpxml), 악보로 바꾸는 MIDI, 선박 항로(.rtz), 자수(.pes) 등
+ko: PDF 페이지 범위에 odd(홀수), even(짝수), reverse(역순)를 쓸 수 있고, 범위마다 파일을 나누고, 합칠 때 빈 페이지를 넣을 수 있어요
+ko: 리눅스 포터블 버전도 앱 안에서 바로 업데이트하고, 진행 카드를 접을 수 있고, 설정 화면이 더 짧아졌어요
+ko: 설치 프로그램, PDF, RTF의 보안 문제를 고쳤어요. ExifTool과 H2Orestart에도 보안 수정이 있으니 설정 → 엔진에서 업데이트해 주세요
+ko: 음악의 가사·표지·태그, PDF를 합칠 때의 첨부 파일, HWPX의 표 안의 표, 한국어 HTML과 Shapefile 글자가 빠지거나 깨지지 않아요
+en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
+en: Develop camera RAW files with a live preview: white balance, exposure, shadows and more
+en: Clean finds e-mail addresses, phone numbers and card numbers on a picture and covers them
+en: PDF to PPTX makes slides you can edit in PowerPoint. Presets you made or changed keep a picture of each page
+en: DVDs convert straight from the drive, and picture subtitles of DVDs and videos become SRT or TXT with OCR
+en: New formats: Outlook mailboxes (.pst), XMind, draw.io, Access (.mdb), GeoPackage, XPS, Final Cut Pro (.fcpxml), MIDI to sheet music, ship routes (.rtz), embroidery (.pes) and more
+en: PDF page ranges take odd, even and reverse, Split PDF makes a file per range, and merged PDFs can have blank pages between files
+en: Portable copies on Linux update themselves, progress cards fold, and the settings pages are shorter
+en: Security fixes for Setup, PDF and RTF files. ExifTool and H2Orestart have some too: update them under Settings → Engines
+en: Fixes: music keeps its lyrics, cover and tags, merged PDFs their attachments, HWPX its nested tables, and Korean HTML pages and Shapefiles their text
+zh: "签署 PDF"可以把手绘、输入或从照片中提取的签名放到 PDF 副本上
+zh: 相机 RAW 显影窗口：一边预览一边调整白平衡、曝光、阴影等
+zh: "清理"工具会找出图片上的邮箱地址、电话号码和银行卡号并遮住
+zh: PDF 转 PPTX 现在生成可在 PowerPoint 中编辑的幻灯片。您自己创建或修改过的预设仍把每页存为图片
+zh: 可以直接转换光驱中的 DVD，并用 OCR 把 DVD 和视频的图形字幕转成 SRT 或 TXT
+zh: 新格式：Outlook 邮箱（.pst）、XMind、draw.io、Access（.mdb）、GeoPackage、XPS、Final Cut Pro（.fcpxml）、MIDI 转乐谱、船舶航线（.rtz）、刺绣（.pes）等
+zh: PDF 页面范围支持 odd（奇数页）、even（偶数页）和 reverse（倒序），可以按范围拆分成多个文件，合并时可以添加空白页
+zh: Linux 便携版可以在应用内直接更新，进度卡片可以折叠，设置页面更短
+zh: 修复了安装程序、PDF 和 RTF 的安全问题。ExifTool 和 H2Orestart 也有安全修复，请在"设置 → 引擎"中更新
+zh: 修复：音乐保留歌词、封面和标签，合并 PDF 保留附件，HWPX 保留嵌套表格，韩文网页和 Shapefile 不再乱码
+-->
+
+### Security
+
+Fixes for three advisories. Please update.
+
+- **RTF files can't pull in a picture from your computer**
+  ([GHSA-q3g2-h838-2fgj](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-q3g2-h838-2fgj),
+  reported by @zachariah-mithani, thank you). Filee removes links to local pictures from an RTF file before
+  LibreOffice opens it; a field written in an unusual way got past that. Fields are now read the way an RTF reader
+  reads them.
+- **Setup with admin rights**
+  ([GHSA-7h9x-pc2w-r3ww](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-7h9x-pc2w-r3ww),
+  found in our own review). When Setup asks for admin rights to install for all users, it now continues from a folder
+  only administrators can change, so it doesn't load a library that another program left in Downloads or in the update
+  folder. Start Setup normally and let it ask, not with *Run as administrator*.
+- **PDFs built to use up memory or end a conversion**
+  ([GHSA-56ww-5426-m46r](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-56ww-5426-m46r),
+  found in our own review). Filee checks a PDF's structure before opening it and refuses one that is nested too deeply
+  or unpacks to far too much, with a clear message.
+
+### New tools and features
+
+- **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
+  there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
+  handwriting font installed on your computer, or take it from a photo of your signature on paper. Place it on any
+  page, move and resize it, and save. The signed copy is a new file (`_signed`): the original is never changed,
+  whatever the preset's output settings say. Drawn and typed signatures stay sharp at any zoom, and the page's text
+  stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
+  certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
+  wouldn't keep it valid; a PDF that needs a password to open can't be signed.
+
+- **Develop camera RAW files with a live preview** (by @lightscape-jm, #1551). Image presets have a **Camera RAW**
+  card: white balance, exposure, contrast, highlights, shadows, whites, blacks, saturation, sharpening and noise
+  reduction, or the JPEG the camera stored in the file. **Adjust with a preview…** opens the new **Develop RAW**
+  window, which shows your photo before, after or split while you move the sliders. Tick **Adjust each picture before
+  converting** to see it for the RAW files you drop on the donut. Watch folders and the command line use the preset's
+  settings. Other pictures aren't affected. (#2069)
+
+- **Clean: hide personal info before you share a picture** (by @sharaj-shreyas, #2123). The new **Clean** tool reads
+  the text on a picture and boxes e-mail addresses, phone numbers, IP addresses, the user name in a folder path, API
+  keys and card numbers. Every box can be turned off, and you can draw your own. Metadata such as the GPS location
+  always goes, and **Shrink to** fits the copy under a size you type ("200 KB") or a preset for Discord, Gmail or
+  WhatsApp. It saves a copy; the original stays. Open it from the donut (add it from the palette), with **Clean with
+  Filee** in Explorer, or with a keyboard shortcut that can also clean a copied screenshot. The text is read on this
+  computer, by Windows, macOS or Tesseract. PDFs only lose their metadata.
+
+- **Your own upscaling models** (by @cre8ive-marketing, #1869). The Upscale window and the preset editor have an **Add
+  model…** button: pick an NCNN model's `.param` file (its `.bin` of the same name beside it) and say once whether it
+  upscales 2×, 3× or 4×. The model is copied into Filee's engines folder and listed after the built-in ones, under its
+  file name. Filee records its checksum and checks it before each run, so a file changed afterwards is refused; add it
+  again to use the new one. A preset naming a model that isn't added on this computer is greyed out with the reason.
+  The trash button removes a model of your own. Also new in the built-in list: **RealESRGAN Anime Video v3**
+  (`realesr-animevideov3-x4`, BSD-3-Clause), a small, fast model for anime and cartoon pictures. (#2006)
+
+- **Flatten PDF** (by @cre8ive-marketing, #2210). A new built-in **Flatten PDF** preset, in the library and the
+  palette (on no donut), draws the stamps, signatures, notes and filled-in form fields a PDF shows into its pages, so
+  they can't be moved or edited any more and look the same in every viewer. Text stays text. The same choice,
+  **Flatten annotations and form fields**, is in every PDF preset, before compression and grayscale. Hidden notes,
+  popups and links are removed. (#2140)
+
+- **Double size for pictures** (by @YusufMntm, #2143). A new built-in **Double size** preset makes a picture twice as
+  wide and high. It's plain resizing, without AI. Find it in the palette of the toolbar editor and drag it onto a
+  donut. (#2150)
+
+- **Several songs in Cut a clip** (by @YusufMntm, #1432). The music track of **Cut a clip** takes more than one song.
+  They play one after another; the **Music** button opens the list, where you can change the order, remove songs or
+  add more. **Loop music** repeats the whole list. In the list, keyboard focus stays on the song you move.
+  (#2185, #2322)
+
+- **Extra arguments for Whisper** (by @YusufMntm, #2234). **Settings → Engines → Whisper** has an *Extra arguments*
+  box. What you type (for example `--vad -vm "C:\models\silero.bin" -sns`) is added to the next transcriptions. The
+  model, the sound file and the output format stay Filee's.
+
+- **Longer answers from the AI server** (by @YusufMntm, #2222). The AI server window sets how long a translation waits
+  for each answer (1 to 60 minutes, 2 by default), so a slow local model is no longer cut off. (#2226)
+
+- **IT admins can turn the AI features off with Group Policy (Windows)** (by @cre8ive-marketing, #1592). A DWORD
+  `DisableAiFeatures` = 1 under `HKLM\SOFTWARE\Policies\Filee` (or `HKCU`, where the machine value wins) turns off
+  Whisper, the upscaler and Translate: they can't be downloaded, an installed copy doesn't run, their presets don't
+  appear, and Settings → Engines is hidden. Text recognition (OCR) stays on. A Group Policy template is in
+  `installer/windows/policy`, and [For IT admins](docs/FOR-IT-ADMINS.md) explains it. Without the policy nothing
+  changes. (#2209)
+
+- **FFmpeg, Tesseract and Whisper from MSYS2** (by @YusufMntm, #1216). On Windows, Filee also finds these engines in
+  an MSYS2 installed with its installer (`ucrt64`, `clang64`, `mingw64`; `clangarm64` first on ARM64). It looks there
+  last, after `PATH` and the usual folders. An MSYS2 unpacked from the archive still needs `PATH` or *Use my copy…*.
+  (#2177)
+
+### New formats
+
+- **Outlook mailboxes (`.pst`)** (by @YusufMntm, #1056). A `.pst` opens in Filee: every message becomes an EML file,
+  in the mailbox's own folders, as a folder or a ZIP. Password-protected mailboxes and `.ost` caches are refused with
+  a message. Korean mail that Outlook marked as `euc-kr` keeps all its syllables (by @RionHwang0, #2225). Add **Extract**
+  or **ZIP** to the documents donut to use it.
+
+- **XMind mind maps** (by @YusufMntm, #1004). `.xmind` files (XMind Zen/2020+ and XMind 8) convert to PDF, PNG, SVG
+  and other images; Filee lays out the map itself. A PDF has a page for each sheet. Pictures inside topics show as
+  placeholders, and password-protected files can't be opened. (#2204, #2317)
+
+- **draw.io diagrams** (by @YusufMntm, #1220). `.drawio` and `.dio` files convert to PDF (every page), SVG, PNG and
+  other images (the first page), without a browser. Common shapes, connectors, labels and embedded pictures are drawn;
+  special icon sets come out as plain boxes. When only the first of several pages was converted, Filee says so.
+  (#2195, #2321)
+
+- **Access databases (`.mdb`)** (by @YusufMntm, #1467). Access 2000-2003 databases convert to one JSON file, each
+  table under its own name, and from there to YAML, TOML and XML. Access 97, `.accdb`, encoded and password-protected
+  files are refused with a message. (#2187)
+
+- **GeoPackage (`.gpkg`) vector layers** (by @YusufMntm, #1007). A GeoPackage's feature and attribute tables convert
+  to GeoJSON, Shapefile, KML, KMZ, GPX and CSV, read with Filee's own code. Several tables come out together, with a
+  `layer` column naming each one. Raster tiles are not read. (#2223, #2324)
+
+- **MIDI to sheet music** (by @YusufMntm, #382). `.mid` and `.midi` files become MusicXML, which MuseScore and other
+  notation programs open. Filee works out note lengths (to a 16th), chords, staves and ties; the key and time
+  signature come from the file. Triplets aren't recognized, and no audio is made. Add "MusicXML" to the audio donut to
+  use it. (#2205)
+
+- **XPS and OpenXPS documents** (by @cre8ive-marketing, #613). `.xps` and `.oxps` files, which Windows writes when you
+  print to the Microsoft XPS Document Writer, now convert to PDF and, through the PDF, to PNG, JPG and the other image
+  formats. Filee draws them itself: page sizes, text in the document's own fonts (so it stays text you can select and
+  search in the PDF), shapes, gradients, transparency and pictures. A shape filled with another drawing (VisualBrush),
+  an opacity mask and JPEG XR pictures aren't drawn yet; the file gets a notice that says so. Filee reads XPS but
+  doesn't write it. (#2012)
+
+- **Final Cut Pro X timelines to Premiere Pro** (by @YusufMntm, #588). `.fcpxml` converts to the Final Cut Pro 7 XML
+  that Premiere Pro imports, with clips, gaps, connected clips, synchronized clips and linked sound. Titles, generators
+  and multicam clips are left out, with a notice, and effects aren't carried over. Add "FCP7 XML" to the data donut to
+  use it. (#2193, #2330)
+
+- **ECDIS routes (RTZ)** (by @YusufMntm, #1998). IEC 61174 route files (`.rtz`, versions 1.0 to 1.2) convert to and
+  from GPX, KML, KMZ, GeoJSON, Shapefile and CSV, with the route and waypoint names, turn radii and leg types. RTZ is
+  written as version 1.0, one route per file. A CSV has one row per waypoint, with longitude and latitude columns. GPX
+  route points now keep their names too. (#2179, #2327)
+
+- **MOL chemical structures** (by @YusufMntm, #954). `.mol` files (V2000), as KingDraw and other editors export them,
+  become PNG, SVG, PDF and other pictures, with bonds, stereo wedges, charges and isotopes. V3000 files are refused
+  with a message.
+
+- **Brother embroidery designs (`.pes`)** (by @cre8ive-marketing, #2116). They turn into PNG, JPG, PDF and SVG the way
+  DST and JEF do: the stitches at real size, each thread in its colour from Brother's chart. Filee reads PES but
+  doesn't write it, and it doesn't turn pictures into embroidery. PES is in the Design field. (#2117)
+
+- **Satellite receiver recordings (`.trp`)** (by @cre8ive-marketing, #1649). A `.trp` is an MPEG transport stream, the
+  same as a `.ts` under another name. It now opens on the video donut and converts to MP4, MKV, MP3 and the rest
+  without renaming. (#2037)
+
+- **CALS raster drawings (`.cal`, `.cals`)** (by @YusufMntm, #2175). Black-and-white scans from engineering and
+  defence archives (MIL-PRF-28002 Type 1) convert to PDF and TIFF with the scan kept as it is, and to PNG, JPG and the
+  other pictures, turned the way the file says. Tiled files (Types 2 and 3) are refused. (#2188)
+
+- **Backup files (`.bak`)** (by @YusufMntm, #1085). A `.bak` is converted as the format its contents show: PDF,
+  pictures, AutoCAD drawings, Word, Excel and PowerPoint (old and new), OpenDocument, EPUB, audio, video and archives.
+  `report.pdf.bak` comes out named after `report.pdf`; a `.bak` Filee can't recognise is refused with a message. A
+  camera RAW is told by the name before `.bak` (`photo.cr2.bak`). Watch folders take `.bak` files only when the rule's
+  include pattern names them. (#2180, #2326)
+
+- **Sogou Pinyin dictionaries (`.scel`)** (by @YusufMntm, #2211). Sogou cell dictionaries convert to a word list (TXT,
+  one word per line) or to a Rime dictionary (YAML, with each word's pinyin and weight). For Rime, rename the YAML
+  file to `<name>.dict.yaml`, with the name from its header. (#2235)
+
+- **Local HLS playlists (`.m3u8`)** (by @YusufMntm, #689). A playlist whose segments are on the computer (MPEG-TS, or
+  fragmented MP4 with an init segment) converts to one video or sound: the segments are joined in order, then
+  converted as usual. Playlists that point to the internet, encrypted ones and master playlists are refused with a
+  message saying why. (#2183, #2329)
+
+- **React components (`.jsx`) convert like text** (by @HarryHeYu, #2233). A `.jsx` file is read as its source code,
+  never run or rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other
+  source files.
+
+### Video and subtitles
+
+- **HAP video for live visuals** (by @YusufMntm). MOV presets offer **HAP**, **HAP Alpha** (with transparency) and
+  **HAP Q** (higher quality) under *Video codec*, for software such as Resolume and TouchDesigner. The picture's width
+  and height are rounded to multiples of 4 and the sound is 16-bit PCM. The files are large: quality, bitrate, size
+  limit and hardware acceleration don't apply. Filee's FFmpeg download can write HAP; on macOS it needs Homebrew's
+  `ffmpeg-full`. (#2331)
+
+- **A DVD straight from the drive** (by @Ugoyo, #1606). Drag the DVD drive itself (`D:` in File Explorer) onto the
+  donut: it opens as for a DVD folder, and MKV, MP4 or any video or audio slot shows **Choose the DVD title**. The
+  film is named after the disc (`MY_FILM.mkv`, not `VIDEO_TS.mkv`) and, as a disc can't be written, saved in
+  Downloads unless the preset saves elsewhere. Other files on the disc (`autorun.inf`, a PC folder) don't get in the
+  way. On the command line, `filee convert D:\ --to mkv` does the same and saves in the current folder. Copy-protected
+  (CSS) discs are refused, also when the drive won't let Filee read them. (#2313)
+
+- **DVD folders convert like disc images** (by @YusufMntm, #2173). Drop a VIDEO_TS folder or its `VIDEO_TS.IFO` and
+  choose the title, sound and subtitles as with an ISO. Copy-protected discs are still refused. (#2192)
+
+- **A DVD's subtitles to SRT or TXT** (by @Ugoyo, #1606). Drop a DVD's ISO on SRT, TXT or another subtitle format:
+  **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each
+  ticked track becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple
+  Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
+  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203) A DVD folder
+  (`VIDEO_TS.IFO`) does the same. (#2316)
+
+- **A video's picture subtitles to SRT or TXT** (by @Ugoyo). A Blu-ray or DVD rip (MKV, TS, M2TS, VOB …) whose
+  subtitles are pictures used to fail on **Extract subtitles**, SRT or TXT ("can't be turned into text without
+  OCR"). Its subtitle track is now read with Tesseract (or Apple Vision on a Mac), the track in the preset's OCR
+  language or else the first, in the track's own language. It takes longer than a text track: the whole video is read
+  once, then every caption. Without Tesseract Filee says to install it; DVB subtitles are still not read. (#2318)
+
+- **Crop position for Crop video** (by @YusufMntm, #1602). A Crop video preset that crops to a ratio can keep the
+  left, right, top, bottom or a corner of the frame instead of the centre, the same for every video of a batch.
+  (#2232)
+
+- **Custom maximum height for videos** (by @YusufMntm, #2103). **Maximum height** in a video preset, and on the Live
+  Photo card, has **Custom**: type any height from 16 to 8640 px. The width follows the video's shape, and a smaller
+  video is never enlarged. (#2149)
+
+- **HEVC videos convert faster on NVIDIA cards** (by @bitgineer, #2156). With **Hardware acceleration** on, the
+  graphics chip now also decodes HEVC (H.265) videos, such as phone recordings, not only encodes. The author measured
+  about 2.4 times the speed. When the chip can't decode a file, the processor does, as before.
+
+- **Three videos at once on fast PCs** (by @bitgineer, #2171). With 16 or more logical processors, Filee converts
+  three videos or sounds at the same time instead of two.
+
+### Documents and PDF
+
+- **Editable slides from a PDF** (by @Ugoyo, #1150). PDF → PPTX puts the text in text boxes and the pictures on their
+  own, over the rest of the page, so you can change them in PowerPoint. What can't be moved without losing something,
+  such as a faint watermark and the photo under it, stays in the background; a page that can't be taken apart at all
+  stays a picture. PPTX presets you made or changed keep their picture slides; turn on **Editable slides** there to
+  switch. (#2292, #2315)
+
+- **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes
+  `odd` and `even` (alone: those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page
+  first: `20-1 reverse`, `odd reverse`, or `reverse` alone for every page), in a preset's *Page range*, the *Choose
+  pages* window and `--pages`.
+  The words are the same in every language; the box's tooltip explains them in yours. `reverse` turns the pages of a
+  PDF made from a PDF (also split into parts) and of pages per sheet; pictures and other files named by page keep the
+  page order. A shared preset that uses a word needs this Filee in the gallery, since an older one would take every
+  page.
+
+- **Split a PDF into one file per range** (by @thegr8dooma, #1832). **Split PDF** has **one file per range** under
+  **Several pages per file**: `1-3, 4-10, 11-21` makes three PDFs, in the order typed. It's in **Choose pages** and
+  the preset editor. The hint now also says that commas alone only pick pages. (#2201)
+
+- **A blank page between merged files** (by @Harsha754-ml). A preset that merges into one PDF has a new option, **Add
+  a blank page between source files**, for example as a separator when printing. The blank page has the size and
+  direction of the page before it, and page labels stay on their own pages. Off by default. (#2279)
+
+- **PDF to EPUB keeps the bookmarks** (by @YusufMntm, #622). The table of contents of the e-book comes from the PDF's
+  bookmarks, with their levels, and chapters start at the top-level ones. (#2194, #2323)
+
+- **One PDF page per sheet frame in model space** (by @cre8ive-marketing, #535). A DWG or DXF drawn only in model
+  space, with several title-block frames side by side, used to become one PDF page holding all of them. When the
+  drawing has no layouts of its own, each frame is now a page, top row first and left to right. A frame is a closed
+  rectangle, or a title block inserted as a block, the size of an ISO (A4–A0) or ANSI (A–E) sheet in the drawing's
+  units, at 1:1 or a usual drawing scale. Rectangles that hold only part of the drawing don't count, and with fewer
+  than two frames model space stays one page as before. Pages use the preset's paper size, like layout pages. (#2008)
+
+- **Traced SVGs that laser software can open** (by @Marouane-elfadli, #1920). Some laser programs refuse an SVG with
+  very many path commands (#1917). Presets that trace a picture into SVG have a new option that keeps the number of
+  commands under that limit, with a little less detail. It is off by default.
+
+### Look and settings
+
+- **Linux: portable copies update themselves** (by @Feraris20, #1605). **Update now** replaces the files of a portable
+  copy in place and starts it again, as on Windows. Your settings in `data` stay, and if the new version can't be
+  started, the old one comes back. (#2078)
+
+- **Fold the progress cards** (by @thegr8dooma, #1522). From two progress cards, the arrow on the line under them
+  folds them into that line, which counts the conversions still running and those that failed (in red), then says
+  **Done** or **Cancelled**. Conversions that finish without errors leave after their usual few seconds, so the line
+  goes away by itself; failed ones wait until the cards are shown again. New conversions only add to the count, and
+  the next batch starts unfolded.
+
+- **A more compact preset editor** (by @adnan-bhaldar). On the Presets page, the name, icon and target, the image
+  settings and the PDF settings share rows when there's room, so there's less to scroll. The preset dialog keeps its
+  two columns. (#2240)
+
+- **Two columns on the General page** (by @adnan-bhaldar). In **Settings → General**, the *General* and *Default save
+  location* cards have the dropdowns and folders on the left and the toggles on the right. A narrow window still shows
+  one column. (#2047)
+
+- **Shorter cards on the Shortcuts page** (by @adnan-bhaldar). The fields of a gesture sit side by side, and so do
+  the settings under them; a narrow window has fewer columns. The long notes are behind the (i) next to each title:
+  point at it or click it. (#2333)
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
   on the main one, and a size larger than the screen is fitted to it.
 
+- **The Metadata window follows the file's order** (by @lightscape-jm, #1817). Groups without a name of their own
+  came sorted as text, so a TIFF of 12 pages, for example, listed IFD1, IFD10, IFD11, IFD2 …, with every page's colour
+  profile before the second page's fields, and a video's Track10 came before Track2. They now come in the order they
+  are in the file: each page followed by its own profile, tracks 1 to 10. Location, Camera, Exposure, Description,
+  Keywords and Document stay first, and File last. (#2319)
+
+- **Large picture batches no longer fill the memory** (by @YusufMntm, #2102). Filee looks at the free memory and the
+  size of the pictures before it starts another conversion, and waits when there's too little. **Settings → General →
+  Pictures converted at once** sets a fixed number instead. (#2152)
+
 ### Fixes
+
+- **HWPX to TXT, Markdown and HTML keeps all its text** (by @StatTark, #2081). A table inside a table cell was dropped,
+  and so was the rest of a sentence after a picture with a caption. Both are kept now. Ordinary text of many Hangul
+  documents is also no longer struck through in Markdown and HTML. (#2097)
+
+- **The sidebar update button keeps its text clear of the pill** (by @cre8ive-marketing, #2186). While an update downloaded, "Downloading…
+  45%" ran under the **Required** pill, and a long "Update to …" in German or Russian did the same next to
+  **Optional**. The text now takes only the room left beside the pill and ends in "…" when it doesn't fit, and the
+  pill steps aside while the update downloads or installs, so the progress shows in full.
 
 - **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
   JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
@@ -68,6 +447,73 @@ en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 - **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
   and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
   desktops do. Windows keeps "Win" and macOS "⌘".
+
+- **Out of graphics memory while upscaling** (by @YusufMntm, #2104). When the graphics card runs out of memory for a
+  model, Upscale now says so and suggests a smaller **Tile size** (256 or 128 on Automatic) or a lighter model,
+  instead of showing the upscaler's crash output. Three messages about the AI server showed a bare `{0}`; they're
+  filled in now. (#2178)
+
+- **Subtitles keep `<` and `>` that aren't tags** (by @RionHwang0, #2242). `a < b && c > d`, `<3` or a title like
+  `<기생충>` in an SRT or SAMI subtitle lost text, as if it were formatting. It's now kept; real tags work as before.
+
+- **Markdown lists and footnotes keep their numbers in TXT** (by @RionHwang0). Every ordered list started again at 1
+  or lost its style; now it keeps its first number, letters, Roman numerals and bracket (#2168, #2243). Footnotes are
+  written as `[1]`, in the text and before each footnote (#2237).
+
+- **Markdown tables keep their column alignment in Word and Hangul files** (by @RionHwang0, #2238). Columns centred or
+  right-aligned with `:---:` and `---:` came out left-aligned in DOCX and HWPX.
+
+- **Watch folders don't move a file that changed while it was converting** (by @HarryHeYu, #2274). With **Move to
+  originals**, a file saved again during its conversion was moved away and the new version never converted. It now
+  stays and is converted on its own turn.
+
+- **Overwrite doesn't leave a name taken** (by @HarryHeYu, #2289). When one conversion asked for the same output
+  twice, its name could stay taken until Filee was restarted, and the next conversion wrote "name (2)" though nothing
+  was there.
+
+- **`watch --settle` refuses a number it can't wait for** (by @HarryHeYu, #2265). `--settle Infinity`, or a number
+  past what a time span holds, ended the command with a crash and no JSON event. It's now the usual usage error (exit
+  code 2).
+
+- **Lyrics kept when converting music** (by @cre8ive-marketing, #2077). FFmpeg wrote an MP3's lyrics as a custom text
+  frame that players don't show, so FLAC to MP3 looked like it dropped them. MP3s now get a real lyrics (USLT) frame,
+  and lyrics saved as `UNSYNCEDLYRICS` (foobar2000, MusicBee) or read from an MP3 carry over to M4A, FLAC, Ogg and
+  Opus as well. (#2083)
+
+- **Album art kept from more FLAC files** (by @YusufMntm, #2046). Some files leave the picture's type empty, and
+  FFmpeg then skips the picture, so the converted file had no cover. Filee now reads it itself. Clips cut to OGG, OPUS
+  and MKA keep the cover too.
+
+- **Music with a wrongly labelled cover converts** (by @YusufMntm, #2197). A WAV, AIFF or MP3 whose album art says PNG
+  but is a JPEG (or the other way round) failed to convert. It now converts and keeps the art; a picture that can't be
+  read is left out.
+
+- **Opus and Ogg music keeps its tags in other formats** (by @BravoSignal, #2273). Artist, title, album and track
+  number were lost when Opus or Ogg Vorbis became MP3, M4A, FLAC, WAV or WMA. They're now copied.
+
+- **Newer engines** (by @adnan-bhaldar, #2109). Pandoc 3.14, 7-Zip 26.06 (macOS stays on 25.01), ExifTool 13.68,
+  H2Orestart 0.8.1, and calibre 9.20.0 on Windows (macOS and Linux stay on 9.17.0). ExifTool and H2Orestart include
+  security fixes, so update them under **Settings → Engines**.
+
+- **More conversions are found** (by @HarryHeYu, #2283). Filee goes through at most three steps to reach a format.
+  When the cheapest way to the format before the last one had used them all, a longer-priced way that still had a step
+  left was overlooked, and the result was "No engine can do this conversion". With every engine installed, some 600
+  pairs of formats work that didn't before, such as a Kindle book (`.azw`) to HEIC.
+
+- **No `.DS_Store` in archives** (#2266). ZIP, 7Z, TAR, ISO and the other archives made from a folder, or from another
+  archive, leave out the hidden files macOS keeps there for Finder.
+
+- **A clearer reason for a dimmed slice** (#2257). A JSON file over **JSON** said "No engine can do this conversion", as
+  if something were missing. It now says "Already JSON", and the same for every other format.
+
+- **No missing-font notice for Courier, Helvetica and Times** (#2247). These old names are drawn with Courier New,
+  Arial and Times New Roman, so there's nothing to download for them.
+
+- **Data with control characters converts to XML.** XML can't hold them, and the conversion stopped with an error. Filee
+  now leaves them out.
+
+- **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
+  edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
 
 ## 2.6.0
 

@@ -231,6 +231,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     {
         if (preset.IsTool || preset.TargetFormat == BuiltInData.SameAsSource)
             return PaletteTab.Edit;
+        if (preset.TargetFormat == BuiltInData.SameAsAudio)
+            return PaletteTab.Media;
         if (string.Equals(preset.FieldId, "geo", StringComparison.OrdinalIgnoreCase))
             return PaletteTab.Map;
         var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;

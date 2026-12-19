@@ -12,9 +12,14 @@ using Filee.App.Views;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
+using Filee.Core.Redaction;
 using Filee.Core.Settings;
+using Filee.Core.Shrink;
 using Filee.Engines.Media;
+using Filee.Engines.Ocr;
+using Filee.Engines.Pdf.Signing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -162,6 +167,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private HideWindow? _hideWindow;
     private AnnotateWindow? _annotateWindow;
     private BackgroundWindow? _backgroundWindow;
+    private RawDevelopWindow? _rawDevelopWindow;
     private MetadataWindow? _metadataWindow;
     private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
@@ -171,6 +177,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal HideWindow? HideWindow => _hideWindow;
     internal AnnotateWindow? AnnotateWindow => _annotateWindow;
     internal BackgroundWindow? BackgroundWindow => _backgroundWindow;
+
+    /// <summary>The "Develop RAW" window, while open: what the tests drive.</summary>
+    internal RawDevelopWindow? RawDevelopWindow => _rawDevelopWindow;
     internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
     internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
@@ -182,6 +191,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     internal MergeOrderWindow? MergeOrder => _mergeOrder;
     internal PdfPageEditorWindow? PdfPageEditor => _pdfPageEditor;
+    private readonly HashSet<PdfSignWindow> _pdfSigners = [];
+
+    internal IReadOnlyCollection<PdfSignWindow> PdfSigners => _pdfSigners;
 
     private void PrepareWindow(Window window) => services.GetService<ThemeService>()?.ApplyWindowClass(window);
 
@@ -332,7 +344,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         _askDvd?.Close();
         using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
-            preset.TargetFormat, index, total);
+            preset.TargetFormat, index, total, [.. OcrLanguages.Parse(preset.Pdf.OcrLanguage).Select(l => l.Code)]);
         var dialog = new AskDvdWindow { DataContext = vm };
         dialog.StartDvd.Content = loc.DisplayName(preset);
         PrepareWindow(dialog);
@@ -443,7 +455,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             var storage = host.StorageProvider;
             var startFolder = Path.GetDirectoryName(Path.GetFullPath(sources[0]));
-            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)))
+            // A DVD in the drive can't be written: its film is saved like one from a browser, and named after the disc.
+            var disc = Filee.Core.Formats.DvdVideoFolders.DiscOf(sources[0]) is not null;
+            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)) || disc)
                 startFolder = platform.DownloadsFolder;
             var start = await storage.TryGetFolderFromPathAsync(startFolder);
             if (oneResult)
@@ -453,7 +467,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
                 {
                     Title = loc["ask.save_title"],
                     SuggestedStartLocation = start,
-                    SuggestedFileName = AskedLocation.SuggestedName(preset, loc.DisplayName(preset), sources[0], Directory.Exists(sources[0])),
+                    SuggestedFileName = AskedLocation.SuggestedName(disc ? Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, sources, startFolder) : preset,
+                        loc.DisplayName(preset), sources[0], Directory.Exists(sources[0])),
                     DefaultExtension = extension.Length == 0 ? null : extension,
                     ShowOverwritePrompt = !preset.IsCopyToFolder,
                 });
@@ -483,6 +498,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         if (preset.IsClipTool)
             ShowClipWindow(files, preset, near);
+        else if (preset.IsCleanTool)
+            ShowCleanWindow(files, preset, near);
         else if (preset.IsHideTool)
             ShowHideWindow(files, preset, near);
         else if (preset.IsAnnotateTool)
@@ -494,7 +511,10 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         else if (preset.IsImageEditTool)
             ShowImageEditWindow(files, preset);
         else if (preset.IsUpscaleTool)
-            ShowUpscaleWindow(files, preset, near);
+        {
+            if (!AiPolicy.DisablesAi) // a trigger may still name it (#1592)
+                ShowUpscaleWindow(files, preset, near);
+        }
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -506,6 +526,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowPdfPageEditor(files, preset);
         else if (preset.Id == "tool-pdf-add")
             ShowPdfPageEditor(files, preset, addPages: true);
+        else if (preset.Id == BuiltInData.PdfSignId)
+            _ = ShowPdfSignersAsync(files, preset);
         else if (preset.IsCropTool)
             ShowCropOverlay(files, preset, near);
     }
@@ -529,8 +551,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var catalog = services.GetRequiredService<ConverterCatalog>();
         var cutters = catalog.CreatePlanner();
         var videos = files.Where(f => FormatRegistry.Detect(f) is { } format
-            && (ringtone ? format.Category == FormatCategory.Audio
-                : format.Category is FormatCategory.Video or FormatCategory.Audio && ClipTool.CanCut(format.Id, cutters))).ToList();
+            && (ringtone ? format.IsSound
+                : (format.Category == FormatCategory.Video || format.IsSound) && ClipTool.CanCut(format.Id, cutters))).ToList();
         if (videos.Count == 0)
             return;
         _clipWindow?.Close();
@@ -650,6 +672,97 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         _hideWindow = win;
         win.Show();
         win.Activate();
+    }
+
+    /// <summary>
+    /// "Clean": PDFs among the files only lose their metadata, straight away; pictures open in the Pixelate / blur window
+    /// in its Clean mode, to review what was found.
+    /// </summary>
+    /// <param name="toClipboard">The cleaned copies go on the clipboard too (a Clean shortcut with the clipboard).</param>
+    /// <param name="outputFolder">"Next to the source" means this folder (a screenshot from the clipboard).</param>
+    /// <param name="deleteWhenDone">
+    /// A folder of Filee's own holding the files (the clipboard's screenshot, uncleaned): deleted once the window is
+    /// closed and every conversion it started has ended, so the original isn't kept.
+    /// </param>
+    public void ShowCleanWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null, bool toClipboard = false,
+        string? outputFolder = null, string? deleteWhenDone = null)
+    {
+        if (outputFolder is not null)
+        {
+            preset = preset.Clone();
+            preset.Output.SourceFolder = outputFolder;
+        }
+        var store = services.GetRequiredService<UserDataStore>();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
+        var sizes = SizePresets.Load(store.Directory);
+
+        // A PDF only loses its metadata here (redacting PDFs is #2091's, with its own review); no size is applied to it.
+        var pdfs = files.Where(f => FormatRegistry.Detect(f)?.Id == "pdf").ToList();
+        if (pdfs.Count > 0)
+            conversions.Start(pdfs, CleanTool.ConversionOf(preset, "pdf", planner, null), toClipboard: toClipboard);
+
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
+        if (pictures.Count == 0)
+        {
+            DeleteWorkFolder(deleteWhenDone);
+            return;
+        }
+        _hideWindow?.Close();
+        var log = services.GetService<ILogger<HideWindowViewModel>>();
+        var started = new List<JobViewModel>();
+        IOcrProvider? ocr = null;
+        try
+        {
+            ocr = OcrProviders.Best();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log?.LogInformation(ex, "No text recognizer for Clean");
+        }
+        var clean = new CleanContext(ocr, sizes,
+            (path, areas, bytes) => CleanTool.ConversionOf(preset, FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes));
+        var vm = new HideWindowViewModel(pictures, preset, loc, store,
+            path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
+            (path, conversion) =>
+            {
+                if (conversions.Start([path], conversion, toClipboard: toClipboard) is { } job)
+                    started.Add(job);
+            }, log, clean);
+        var win = new HideWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.PositionOnScreen(near);
+        win.Closed += (_, _) =>
+        {
+            if (_hideWindow == win)
+                _hideWindow = null;
+            trimmer.Request();
+            if (deleteWhenDone is not null)
+            {
+                var jobs = started.ToList();
+                _ = Task.Run(async () =>
+                {
+                    await Task.WhenAll(jobs.Select(conversions.WhenFinished));
+                    DeleteWorkFolder(deleteWhenDone);
+                });
+            }
+        };
+        _hideWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>Deletes a work folder of Filee's own (the sweep after a crash takes one left behind).</summary>
+    private static void DeleteWorkFolder(string? folder)
+    {
+        try
+        {
+            if (folder is not null && Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>
@@ -813,6 +926,53 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         clipWindowOpen && unsaved.Any(file => marks.VideoOf(file) is not null);
 
     /// <summary>
+    /// Opens "Develop RAW" on camera RAW files (<paramref name="raws"/>) for a preset that adjusts each picture
+    /// (<see cref="AskedRaw"/>, #1551). Each Save gives <paramref name="export"/> that picture and the preset it runs
+    /// with, which starts an ordinary conversion, shown in the toast. It opens on the screen of <paramref name="near"/>
+    /// (the donut's).
+    /// </summary>
+    public void ShowRawDevelopWindow(IReadOnlyList<string> raws, Preset preset, Action<string, Preset> export,
+        PixelPoint? near = null) =>
+        ShowRawDevelopWindow(near, new RawDevelopViewModel(raws, preset, loc, services.GetRequiredService<UserDataStore>(), export,
+            services.GetService<ILogger<RawDevelopViewModel>>()));
+
+    /// <summary>
+    /// Opens "Develop RAW" from the preset editor's Camera RAW card on <paramref name="file"/>, with the editor's
+    /// <paramref name="settings"/>; Use these settings gives them to <paramref name="use"/>, and nothing is converted.
+    /// It is a dialog of the editor's window (<paramref name="owner"/>): above it, even when that stays on top, and the
+    /// editor can't be saved or closed under it. A drop's "Develop RAW" doesn't close it.
+    /// </summary>
+    public RawDevelopWindow ShowRawDevelopWindow(string file, RawDevelopOptions settings, Action<RawDevelopOptions> use, Window owner)
+    {
+        var win = new RawDevelopWindow
+        {
+            DataContext = new RawDevelopViewModel(file, settings, loc, use, services.GetService<ILogger<RawDevelopViewModel>>()),
+        };
+        PrepareWindow(win);
+        win.PositionOnScreen(owner.Position);
+        win.Closed += (_, _) => trimmer.Request();
+        _ = win.ShowDialog(owner);
+        return win;
+    }
+
+    private void ShowRawDevelopWindow(PixelPoint? near, RawDevelopViewModel vm)
+    {
+        _rawDevelopWindow?.Close();
+        var win = new RawDevelopWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.PositionOnScreen(near);
+        win.Closed += (_, _) =>
+        {
+            if (_rawDevelopWindow == win)
+                _rawDevelopWindow = null;
+            trimmer.Request();
+        };
+        _rawDevelopWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>
     /// Opens the "Add background" window on the pictures among the files. Each picture is written by an ordinary
     /// conversion, shown in the toast.
     /// </summary>
@@ -881,7 +1041,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>The files the Metadata tool opens: pictures, PDFs, video and sound.</summary>
     internal static bool MetadataReadable(Filee.Core.Formats.FileFormat? format) =>
-        format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video or FormatCategory.Audio;
+        format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video || format?.IsSound == true;
 
     /// <summary>
     /// The pixel size of a picture as it is seen, read from its headers: turned as its EXIF orientation says, and the
@@ -950,6 +1110,57 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         _pdfPageEditor = win;
         win.Show();
         win.Activate();
+    }
+
+    /// <summary>Opens a "Sign PDF" window for each PDF among the files, one after another (#2290).</summary>
+    public async Task ShowPdfSignersAsync(IReadOnlyList<string> files, Preset preset)
+    {
+        foreach (var file in files.Where(file => Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))
+            await ShowPdfSignerAsync(file, preset);
+    }
+
+    /// <summary>
+    /// Opens the "Sign PDF" window on one PDF. A PDF that needs a password is refused, and one with a certificate
+    /// signature opens only after a clear yes, as the signed copy would invalidate that signature.
+    /// </summary>
+    /// <returns>The window, or null when it was not opened.</returns>
+    public async Task<PdfSignWindow?> ShowPdfSignerAsync(string file, Preset preset)
+    {
+        var name = Path.GetFileName(file);
+        SigningCheck check;
+        try
+        {
+            check = await Task.Run(() => PdfSignatureStamper.Check(file));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            services.GetService<ILogger<WindowService>>()?.LogWarning(ex, "Could not open {File} to sign it", file);
+            await MessageAsync(null, loc.Format("pdf_sign.unreadable", name));
+            return null;
+        }
+        if (check == SigningCheck.PasswordProtected)
+        {
+            await MessageAsync(null, loc.Format("pdf_sign.password", name));
+            return null;
+        }
+        if (check == SigningCheck.CertificateSigned
+            && !await ShowMessageAsync(null, loc.Format("pdf_sign.certified_warning", name), destructive: false, withCancel: true))
+            return null;
+
+        var store = services.GetRequiredService<UserDataStore>();
+        var log = services.GetService<ILogger<PdfSignViewModel>>();
+        var vm = new PdfSignViewModel(file, preset, loc, store, log);
+        var win = new PdfSignWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            _pdfSigners.Remove(win);
+            trimmer.Request();
+        };
+        _pdfSigners.Add(win);
+        win.Show();
+        win.Activate();
+        return win;
     }
 
     /// <summary>Opens the non-destructive XLSX print studio. One workbook owns one window and print plan.</summary>
@@ -1426,6 +1637,75 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             return dialog.Changed;
         }
         return await dialog.ShowDialog<bool>(visibleOwner);
+    }
+
+    /// <summary>
+    /// "Add model…" of the Upscale window and the preset editor (#1869): picks a .param file (its .bin beside it), asks
+    /// once how many times the model upscales, and adds it. Null when cancelled or refused, after saying why.
+    /// </summary>
+    public async Task<Filee.Engines.Upscale.UpscaleModel?> AddUpscaleModelAsync(Window owner)
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = loc["upscale.add_model_title"],
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("NCNN (.param)") { Patterns = ["*.param"] }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
+            return null;
+        if (await AskModelScaleAsync(owner, Path.GetFileNameWithoutExtension(path)) is not { } scale)
+            return null;
+        try
+        {
+            return await Task.Run(() => Filee.Engines.Upscale.UpscaleModels.AddCustom(path, scale));
+        }
+        catch (ConversionRefusedException e)
+        {
+            await MessageAsync(owner, loc.Format(e.ErrorKey, e.Detail ?? ""));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            await MessageAsync(owner, e.Message);
+        }
+        return null;
+    }
+
+    /// <summary>Asks how many times a custom model upscales: 2, 3 or 4, or null when cancelled.</summary>
+    private async Task<int?> AskModelScaleAsync(Window owner, string name)
+    {
+        var dialog = new Window
+        {
+            Title = loc["app.name"],
+            Width = 400,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        PrepareWindow(dialog);
+        Motion.Track(dialog);
+        int? answer = null;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var cancel = new Button { Content = loc["common.cancel"], IsCancel = true };
+        cancel.Click += (_, _) => dialog.Close();
+        buttons.Children.Add(cancel);
+        foreach (var scale in new[] { 2, 3, 4 })
+        {
+            var button = new Button { Content = $"{scale}×", IsDefault = scale == 4 };
+            if (scale == 4)
+                button.Classes.Add("accent");
+            button.Click += (_, _) => { answer = scale; dialog.Close(); };
+            buttons.Children.Add(button);
+        }
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(22),
+            Spacing = 18,
+            Children = { new TextBlock { Text = loc.Format("upscale.add_model_scale", name), TextWrapping = TextWrapping.Wrap }, buttons },
+        };
+        UiZoom.Track(dialog);
+        await dialog.ShowDialog(owner);
+        return answer;
     }
 
     /// <summary>Simple yes/no confirmation.</summary>

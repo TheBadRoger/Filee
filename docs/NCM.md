@@ -23,7 +23,8 @@ filee-cli convert --to opus "歌曲.ncm"
 
 1. [Settings](https://github.com/TheBadRoger/Filee/settings) 中确认默认分支是 ncm，在 [Actions](https://github.com/TheBadRoger/Filee/actions) 启用工作流。定时工作流从默认分支运行。
 2. [Sync Filee upstream](https://github.com/TheBadRoger/Filee/actions/workflows/sync-upstream.yml) 计划每 5 分钟运行，也可选 `ncm` 点 Run workflow。GitHub 可能延迟调度，长期不活跃时需重新启用。先快进 `main`，再把上游同一提交合到 `ncm`，不强推。即使没有代码变化，每轮同步成功后也会检查上游正式版。
-3. 默认使用 GITHUB_TOKEN。若上游修改工作流导致推送被拒绝，或希望自动推送触发 CI，在 Settings → Secrets and variables → Actions 添加 UPSTREAM_SYNC_TOKEN。使用仅授权此仓库的 fine-grained PAT，授予 Contents 和 Workflows 读写权限，到期后更换。分支规则也要允许对应身份推送。默认令牌推送通常不会触发 push CI。
+3. 同步任务使用 GitHub 的 `merge-upstream` 接口更新 `main`，随后核对提交。默认使用 `GITHUB_TOKEN`，自动合入 `ncm` 时保留定制版的 `.github/workflows`，其余冲突会停止同步。可用 `git diff origin/ncm origin/main -- .github/workflows` 检查上游的工作流变更并按需移植。
+4. 如需自动合并工作流文件，可在 Settings → Secrets and variables → Actions 添加 `UPSTREAM_SYNC_TOKEN`。使用仅授权此仓库的 fine-grained PAT，授予 Contents 和 Workflows 读写权限，到期后更换。分支规则也要允许对应身份推送。默认令牌推送通常不会触发 push CI。
 
 ## 日常开发与冲突
 

@@ -189,6 +189,24 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         Assert.False(CombinesPagesOf(preset, FormatRegistry.Get("docx"), directPlanner));
     }
 
+    [AvaloniaTheory]
+    [InlineData("srt", "iso")]
+    [InlineData("txt", "iso")]
+    [InlineData("srt", "ifo")]
+    [InlineData("txt", "ifo")]
+    public void A_caption_preset_stays_greyed_for_a_dvd_image(string target, string disc)
+    {
+        // iso → srt (and a DVD folder's ifo → srt) reads the disc's own subtitles with OCR; a caption preset asks for the
+        // speech.
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var availability = Availability(new ConverterCatalog([new FakeConverter("tesseract", (disc, "srt"), (disc, "txt"))]), loc);
+
+        Assert.Equal(loc["error.unsupported_source"],
+            availability.Check(new Preset { TargetFormat = target, Media = { Caption = true } }, [FormatRegistry.Get(disc)]));
+        Assert.Null(availability.Check(new Preset { TargetFormat = target }, [FormatRegistry.Get(disc)]));
+    }
+
     [AvaloniaFact]
     public void Ncm_drag_offers_original_audio_and_flac_without_changing_other_drops_or_custom_layouts()
     {
@@ -261,6 +279,18 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         Assert.Equal(loc["error.cannot_turn"], new PresetAvailability(rotationCatalog, loc, []).Check(rotate, [png]));
         Assert.Null(Availability(rotationCatalog, loc).Check(rotate, [png]));
 
+        // A JSON on "JSON" beside a YAML slice: nothing is missing (#2257). With another format among them, it's still no route.
+        var data = new ConverterCatalog([new FakeConverter("data", ("yaml", "json"))]);
+        var (json, csv) = (FormatRegistry.Get("json"), FormatRegistry.Get("csv"));
+        var toJson = new Preset { TargetFormat = "json" };
+        Assert.Equal("Already JSON", Availability(data, loc).Check(toJson, [json]));
+        Assert.Equal("Already JSON", Availability(data, loc).Check(toJson, [json, json]));
+        Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(toJson, [csv]));
+        Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(toJson, [json, csv]));
+        // A preset that keeps the format does something else with the file, so there is an engine missing for that.
+        var keepsFormat = new Preset { TargetFormat = BuiltInData.SameAsSource, Image = new() { Resize = ResizeMode.Percent } };
+        Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(keepsFormat, [png]));
+
         foreach (var shortcutInstalled in new[] { false, true })
         {
             var catalog = new ConverterCatalog([
@@ -271,13 +301,14 @@ public class DefaultPlacementTests(ITestOutputHelper output)
                     new ConversionEdge("png", "html", Cost: 1), new("html", "md", Cost: 1), new("md", "pdf", Cost: 1),
                 ]) { Available = shortcutInstalled },
             ]);
-            Assert.Equal(loc["error.no_route"], Availability(catalog, loc).Check(jpg, [png]));
+            // The cheap way to PDF takes every step allowed; the one through DOCX leaves room for the JPG (#2283).
+            Assert.Null(Availability(catalog, loc).Check(jpg, [png]));
             if (!shortcutInstalled)
             {
                 var partialPackage = new EnginePackageState(new EnginePackage("test-all", [], 0, ["libreoffice"]), loc)
                 { Status = EnginePackageStatus.NotInstalled };
                 var partial = new PresetAvailability(catalog, loc, [partialPackage],
-                    () => catalog.CreatePlanner(catalog.All.Select(c => c.Id).ToArray()));
+                    () => catalog.CreatePlanner(["shortcut"]));
                 Assert.Equal(loc.Format("engine.reason.needs_package", partialPackage.Name), partial.Check(jpg, [png]));
             }
         }

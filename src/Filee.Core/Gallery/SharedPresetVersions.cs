@@ -19,10 +19,10 @@ internal static class SharedPresetVersions
     public const string First = "2.5.0";
 
     /// <summary>The Filee being made now, the one a settings schema newer than every released one comes with.</summary>
-    public const string Next = "2.7.0";
+    public const string Next = "2.8.0";
 
     /// <summary>The newest settings schema each released Filee reads (settingsSchema's range there), oldest first.</summary>
-    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119)];
+    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119), ("2.7.0", 141)];
 
     /// <summary>
     /// Fields added to the allow-list after <see cref="First"/>, by their path in preset.json (as
@@ -44,15 +44,47 @@ internal static class SharedPresetVersions
         ["presets[].media.keepOriginalCaptions"] = "2.6.0",
         ["presets[].output.browserSaveFolder"] = "2.6.0",
         ["presets[].media.clip.music.loop"] = "2.6.0",
+        ["presets[].media.clip.music.songs"] = "2.7.0",
+        ["presets[].media.clip.music.songs[].path"] = "2.7.0",
+        ["presets[].media.clip.music.songs[].length"] = "2.7.0",
         ["presets[].media.dvd"] = "2.6.0",
         ["presets[].archive.isoVolumeLabel"] = "2.6.0",
         ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
+        // "Clean": the release after 2.6.0 (2.6.0 is frozen).
+        ["presets[].image.targetSizeBytes"] = "2.7.0",
+        ["presets[].clean"] = "2.7.0",
+        ["presets[].clean.mode"] = "2.7.0",
+        ["presets[].clean.style"] = "2.7.0",
+        ["presets[].clean.disabledDetectors"] = "2.7.0",
+        ["presets[].clean.targetSize"] = "2.7.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
+        ["presets[].pdf.insertBlankPageBetweenFiles"] = "2.7.0",
+        ["presets[].pdf.flatten"] = "2.7.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
         ["profiles[].ncmInitialized"] = "2.6.0",
+        ["presets[].media.cropPosition"] = "2.7.0",
+        ["presets[].pdf.splitRanges"] = "2.7.0",
+        ["presets[].image.raw"] = "2.7.0",
+        ["presets[].image.raw.picture"] = "2.7.0",
+        ["presets[].image.raw.whiteBalance"] = "2.7.0",
+        ["presets[].image.raw.temperature"] = "2.7.0",
+        ["presets[].image.raw.tint"] = "2.7.0",
+        ["presets[].image.raw.exposure"] = "2.7.0",
+        ["presets[].image.raw.contrast"] = "2.7.0",
+        ["presets[].image.raw.highlights"] = "2.7.0",
+        ["presets[].image.raw.shadows"] = "2.7.0",
+        ["presets[].image.raw.whites"] = "2.7.0",
+        ["presets[].image.raw.blacks"] = "2.7.0",
+        ["presets[].image.raw.saturation"] = "2.7.0",
+        ["presets[].image.raw.sharpening"] = "2.7.0",
+        ["presets[].image.raw.noiseReduction"] = "2.7.0",
+        ["presets[].image.raw.demosaic"] = "2.7.0",
+        ["presets[].image.adjustEachRaw"] = "2.7.0",
+        ["presets[].trace.limitPathCommands"] = "2.7.0",
+        ["presets[].pdf.editableSlides"] = "2.7.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -61,7 +93,10 @@ internal static class SharedPresetVersions
         ["ncm"] = "2.6.0",
         ["hgt"] = "2.6.0",
         ["blp"] = "2.6.0",
+        ["xps"] = "2.7.0",
+        ["oxps"] = "2.7.0",
         ["jef"] = "2.6.0",
+        ["pes"] = "2.6.0",
         ["pal"] = "2.6.0",
         ["gpl"] = "2.6.0",
         ["act"] = "2.6.0",
@@ -86,7 +121,30 @@ internal static class SharedPresetVersions
         ["xlsb"] = "2.6.0",
         ["pst"] = "2.7.0",
         ["mol"] = "2.7.0",
+        ["xmind"] = "2.7.0",
+        ["cal"] = "2.7.0",
+        ["mdb"] = "2.7.0",
+        ["bak"] = "2.7.0",
+        ["scel"] = "2.7.0",
+        ["gpkg"] = "2.7.0",
+        ["rtz"] = "2.7.0",
+        ["ifo"] = "2.7.0",
+        ["m3u8"] = "2.7.0",
+        ["fcpxml"] = "2.7.0",
+        ["fcp7xml"] = "2.7.0",
+        ["mid"] = "2.7.0",
+        ["musicxml"] = "2.7.0",
+        ["drawio"] = "2.7.0",
+        ["ilbm"] = "2.8.0",
+        ["dna"] = "2.8.0",
+        ["gb"] = "2.8.0",
     };
+
+    /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
+    public const string PageRangeWords = "2.7.0";
+
+    /// <summary>The first Filee that reads the HAP video codecs (<see cref="Presets.VideoCodec.Hap"/>, …; #2331).</summary>
+    public const string HapVideoCodec = "2.7.0";
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
     public static readonly IReadOnlyDictionary<string, string> Extensions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -95,6 +153,9 @@ internal static class SharedPresetVersions
         ["jsp"] = "2.6.0",
         ["ait"] = "2.6.0",
         ["skill"] = "2.6.0",
+        ["jsx"] = "2.7.0",
+        ["trp"] = "2.7.0",
+        ["tsx"] = "2.8.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
@@ -133,7 +194,15 @@ internal static class SharedPresetVersions
         if (bundle.SettingsSchema is { } schema)
             needed = Newest(needed, Schemas.FirstOrDefault(s => schema <= s.Schema).Version ?? Next);
         foreach (var preset in bundle.Presets)
+        {
             needed = Newest(needed, Formats.GetValueOrDefault(preset.TargetFormat));
+            // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
+            if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
+                needed = Newest(needed, PageRangeWords);
+            // An older Filee rejects the HAP video codec values (#2331)
+            if (Presets.MediaCodecs.IsHap(preset.Media.VideoCodec))
+                needed = Newest(needed, HapVideoCodec);
+        }
         foreach (var extension in bundle.Profiles.SelectMany(p => p.Extensions))
         {
             needed = Newest(needed, Extensions.GetValueOrDefault(extension));

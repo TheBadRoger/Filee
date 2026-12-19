@@ -27,7 +27,11 @@ jobs:
           token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
       - name: Fast-forward main and merge upstream into ncm
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+          HAS_SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN != '' }}
         run: |
+          set -euo pipefail
           git fetch --no-tags https://github.com/KnifeLemon/Filee.git refs/heads/main
           tip=$(git rev-parse FETCH_HEAD)
           if ! git merge-base --is-ancestor origin/main "$tip"; then
@@ -35,18 +39,32 @@ jobs:
             exit 1
           fi
           if [[ $(git rev-parse origin/main) != "$tip" ]]; then
-            git push origin "$tip:refs/heads/main"
+            # Let GitHub sync the mirror directly, including upstream workflow files.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/merge-upstream" -f branch=main
+            git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+            if [[ $(git rev-parse origin/main) != "$tip" ]]; then
+              echo "::error::Upstream changed during sync. Retry with the new main tip."
+              exit 1
+            fi
           fi
           if git merge-base --is-ancestor "$tip" HEAD; then
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if ! git merge --no-ff -m "Merge KnifeLemon/Filee main ($tip) into ncm" "$tip"; then
+          if ! git merge --no-ff --no-commit "$tip"; then
+            git rev-parse --verify MERGE_HEAD >/dev/null
+          fi
+          # The fork owns its automation. GITHUB_TOKEN can merge source updates but cannot edit workflows.
+          if [[ "$HAS_SYNC_TOKEN" != true ]]; then
+            git restore --source=HEAD --staged --worktree -- .github/workflows
+          fi
+          if [[ -n "$(git ls-files -u)" ]]; then
             git diff --name-only --diff-filter=U
             echo "::error::Merge failed. Resolve locally following docs/NCM.md."
             exit 1
           fi
+          git commit -m "Merge KnifeLemon/Filee main ($tip) into ncm"
           git push origin HEAD:refs/heads/ncm
 
       # A release can go public days after its commit was merged. Check even when main has not moved.

@@ -40,7 +40,7 @@ jobs:
       - run: dotnet build Filee.slnx -c Release
       - run: dotnet test tests/Filee.Core.Tests --no-build -c Release
       - run: dotnet test tests/Filee.Engines.Tests --no-build -c Release --filter FullyQualifiedName~NcmAudioTests
-      - run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DefaultPlacementTests|FullyQualifiedName~UpdateServiceSignatureTests"
+      - run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DefaultPlacementTests|FullyQualifiedName~UpdateServiceSignatureTests|FullyQualifiedName~Audio_donut_tabs_follow_its_real_presets"
       - name: Package installer and portable zip
         env:
           VERSION: ${{ inputs.version }}

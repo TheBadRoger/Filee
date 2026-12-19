@@ -309,24 +309,70 @@ public sealed class UserDataStore
     /// <summary>
     /// Exports presets and profiles to a shareable JSON file, without PDF passwords or paths to one's own pictures.
     /// </summary>
-    public void Export(string path) =>
+    public void Export(string path) => Export(path, BundleParts.Library);
+
+    /// <summary>
+    /// Exports the chosen <paramref name="parts"/> to a JSON file: the presets and toolbars (as above) and/or the app
+    /// settings, only the ones <see cref="BundleSettings"/> lists, never those tied to this PC.
+    /// </summary>
+    public void Export(string path, BundleParts parts)
+    {
+        var library = parts.HasFlag(BundleParts.Library);
         Write(path, new PresetBundle
         {
             SettingsSchema = AppSettings.CurrentSchemaVersion,
-            Presets = [.. Presets.Select(p => p.ForSharing())],
-            Profiles = Profiles,
+            Presets = library ? Presets.Select(p => p.ForSharing()).ToList() : [],
+            Profiles = library ? Profiles : [],
+            Settings = parts.HasFlag(BundleParts.Settings) ? BundleSettings.From(Settings) : null,
         }, FileeJsonContext.Default.PresetBundle);
+    }
 
-    /// <summary>
-    /// Imports presets and profiles from a bundle. Items with an existing id are replaced, new ones added.
-    /// </summary>
-    /// <returns>Number of imported presets + profiles.</returns>
-    public int Import(string path)
+    /// <summary>Reads a bundle file without importing it, to see which parts it has (<see cref="PartsOf"/>).</summary>
+    public static PresetBundle ReadBundle(string path)
     {
         using var stream = File.OpenRead(path);
-        var bundle = JsonSerializer.Deserialize(stream, FileeJsonContext.Default.PresetBundle)
-                     ?? throw new InvalidDataException("Empty preset bundle.");
+        return JsonSerializer.Deserialize(stream, FileeJsonContext.Default.PresetBundle)
+               ?? throw new InvalidDataException("Empty preset bundle.");
+    }
 
+    /// <summary>The parts <paramref name="bundle"/> has: presets or toolbars, and app settings.</summary>
+    public static BundleParts PartsOf(PresetBundle bundle) =>
+        (bundle.Presets is { Count: > 0 } || bundle.Profiles is { Count: > 0 } ? BundleParts.Library : BundleParts.None)
+        | (bundle.Settings is not null ? BundleParts.Settings : BundleParts.None);
+
+    /// <summary>
+    /// Imports the presets and toolbars of a bundle (the app settings it may carry are not read). Items with an
+    /// existing id are replaced, new ones added.
+    /// </summary>
+    /// <returns>Number of imported presets + profiles.</returns>
+    public int Import(string path) => Import(path, BundleParts.Library).Items;
+
+    /// <summary>
+    /// Imports the chosen <paramref name="parts"/> of a bundle. Presets and toolbars: items with an existing id are
+    /// replaced, new ones added. App settings: the theme, donut look, shortcuts, language, engine priority and
+    /// turned-off fields replace the ones here, the excluded apps are added to them.
+    /// </summary>
+    /// <exception cref="SettingsFromNewerFileeException">The settings are from a newer Filee; nothing was changed.</exception>
+    public ImportResult Import(string path, BundleParts parts)
+    {
+        var bundle = ReadBundle(path);
+        var settings = parts.HasFlag(BundleParts.Settings) ? bundle.Settings : null;
+        var settingsSchema = bundle.SettingsSchema ?? AppSettings.CurrentSchemaVersion;
+        // Looked at before anything is changed: settings from a newer Filee may mean what this one can't read.
+        if (settings is not null && settingsSchema > AppSettings.CurrentSchemaVersion)
+            throw new SettingsFromNewerFileeException();
+
+        var items = parts.HasFlag(BundleParts.Library) ? ImportLibrary(bundle) : 0;
+        if (settings is not null)
+        {
+            settings.ApplyTo(Settings, settingsSchema);
+            SaveSettings();
+        }
+        return new ImportResult(items, settings is not null);
+    }
+
+    private int ImportLibrary(PresetBundle bundle)
+    {
         foreach (var preset in bundle.Presets)
         {
             // A path to a picture in someone else's bundle is not one of ours to open (a network share, say).
@@ -338,6 +384,9 @@ public sealed class UserDataStore
         }
         // A bundle from a Filee before back faces has none: a built-in donut gets its default one, as on loading.
         SettingsMigrations.AddBackFaces(Presets, bundle.Profiles);
+        // A bundle from a Filee before editable slides keeps its picture slides, as a library does on loading.
+        if (bundle.SettingsSchema is null or < SettingsMigrations.EditableSlidesSchema)
+            SettingsMigrations.KeepPictureSlides(bundle.Presets);
         // Mixed-selection profiles stay mixed: several may exist, and the catch-all is the first one with nothing
         // checked, so an imported one added at the end never replaces ours.
         foreach (var profile in bundle.Profiles)
@@ -424,6 +473,9 @@ public sealed class UserDataStore
 /// <summary>Upgrades settings written by older versions. Add one step per schema bump.</summary>
 internal static class SettingsMigrations
 {
+    /// <summary>The schema that brought editable slides (#1150): presets saved before it keep their picture slides.</summary>
+    internal const int EditableSlidesSchema = 140;
+
     public static void Apply(AppSettings settings)
     {
         // v2: engines "pandoc-hwpx" (HWPX without Hancom Office, placed before "hancom" so HWPX saving needs
@@ -1331,7 +1383,117 @@ internal static class SettingsMigrations
             audio.NcmInitialized = true;
             changed = true;
         }
+        // v122: XMind mind maps (.xmind, #1004) learn the vector donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["xmind"]);
+        // v123: "Double size" (#2143), after "Half size" as in a new library, on no donut.
+        if (from < 123 && presets.All(p => p.Id != "double-size"))
+            changed |= AddLikeNewLibrary(presets, "double-size");
+        // v124: React components (.jsx, #2233) learn the text donut; custom claims stay put.
+        if (from < 124)
+            changed |= LearnExtensions(profiles, out _, ["jsx"]);
+        // v125: CALS raster drawings (.cal, .cals, #2175) learn the images donut; custom claims stay put.
+        if (from < 125)
+            changed |= LearnExtensions(profiles, out _, ["cal", "cals"]);
+        // v126: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
+        if (from < 126)
+            changed |= LearnExtensions(profiles, out _, ["mdb"]);
+        // v127: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
+        if (from < 127)
+            changed |= LearnExtensions(profiles, out _, ["bak"]);
+        // v128: Sogou Pinyin dictionaries (.scel, #2211) learn the data donut; custom claims stay put.
+        if (from < 128)
+            changed |= LearnExtensions(profiles, out _, ["scel"]);
+        // v129: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put.
+        if (from < 129)
+            changed |= LearnExtensions(profiles, out _, ["trp"]);
+        // v130: OGC GeoPackage (.gpkg, #1007) learns the geospatial donut; custom claims stay put.
+        if (from < 130)
+            changed |= LearnExtensions(profiles, out _, ["gpkg"]);
+        // v131: ECDIS routes (.rtz, #1998) learn the geospatial donut (custom claims stay put) and "RTZ" joins the
+        //       palette after the geospatial presets, not a donut.
+        if (from < 131)
+        {
+            changed |= LearnExtensions(profiles, out _, ["rtz"]);
+            if (presets.All(p => p.Id != BuiltInData.RtzId))
+                changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
+        }
+        // v132: DVD-Video folders (.ifo, #2173) learn the video donut; custom claims stay put.
+        if (from < 132)
+            changed |= LearnExtensions(profiles, out _, ["ifo"]);
+        // v133: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put.
+        if (from < 133)
+            changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
+        // v134: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
+        if (from < 134)
+            changed |= LearnExtensions(profiles, out _, ["m3u8"]);
+        // v135: Final Cut Pro XML timelines (.fcpxml, #588) learn the data donut and "FCP7 XML" joins the palette;
+        //       custom claims stay put.
+        if (from < 135)
+        {
+            if (presets.All(p => p.Id != "to-fcp7xml"))
+                changed |= AddLikeNewLibrary(presets, "to-fcp7xml");
+            changed |= LearnExtensions(profiles, out _, ["fcpxml"]);
+        }
+        // v136: Standard MIDI files (.mid, .midi) and MusicXML (.musicxml, #382) learn the audio donut and "MusicXML"
+        //       joins the palette after the audio presets, not a donut; custom claims stay put.
+        if (from < 136)
+        {
+            if (presets.All(p => p.Id != "to-musicxml"))
+                changed |= AddLikeNewLibrary(presets, "to-musicxml");
+            changed |= LearnExtensions(profiles, out _, ["mid", "midi", "musicxml"]);
+        }
+        // v137: draw.io diagrams (.drawio, .dio, #1220) learn the vector donut; custom claims stay put.
+        if (from < 137)
+            changed |= LearnExtensions(profiles, out _, ["drawio", "dio"]);
+        // v138: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut.
+        if (from < 138 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
+        // v139: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no
+        //      donut.
+        if (from < 139 && presets.All(p => p.Id != BuiltInData.CleanId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanId);
+        // v140: editable slides (#1150) are on in new presets and in the built-in ones as they ship; a PPTX preset
+        //      somebody made or changed keeps its picture slides, so no one's results change by surprise.
+        if (from < 140)
+            changed |= KeepPictureSlides(presets);
+        // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
+        if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
+        // v142: TypeScript React components (.tsx) learn the text donut like .jsx did in v124, and Deluxe Paint pictures
+        // (.lbm, .ilbm, .iff, #2264) the images donut; custom claims stay put.
+        if (from < 142)
+            changed |= LearnExtensions(profiles, out _, ["tsx", "lbm", "ilbm", "iff"]);
+        // v142: SnapGene DNA files (.dna, #2259) learn the data donut and "GenBank" joins the palette; custom claims stay put.
+        if (from < 142)
+        {
+            if (presets.All(p => p.Id != "to-gb"))
+                changed |= AddLikeNewLibrary(presets, "to-gb");
+            changed |= LearnExtensions(profiles, out _, ["dna"]);
+        }
         return changed;
+    }
+
+    /// <summary>
+    /// Turns <see cref="PdfOptions.EditableSlides"/> off in the PPTX presets of a library or bundle saved before the
+    /// option (#1150), except those still exactly as Filee ships them.
+    /// </summary>
+    internal static bool KeepPictureSlides(IEnumerable<Preset> presets)
+    {
+        var shipped = BuiltInData.CreatePresets().ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var changed = false;
+        foreach (var preset in presets)
+        {
+            if (!string.Equals(preset.TargetFormat, "pptx", StringComparison.OrdinalIgnoreCase) || !preset.Pdf.EditableSlides)
+                continue;
+            if (shipped.TryGetValue(preset.Id, out var builtIn) && Json(preset) == Json(builtIn))
+                continue;
+            preset.Pdf.EditableSlides = false;
+            changed = true;
+        }
+        return changed;
+
+        static string Json(Preset preset) => JsonSerializer.Serialize([preset], FileeJsonContext.Default.ListPreset);
     }
 
     private static bool AddTranslatePreset(List<Preset> presets) => AddLikeNewLibrary(presets, "translate");

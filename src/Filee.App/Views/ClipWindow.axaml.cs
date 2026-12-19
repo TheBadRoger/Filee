@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -43,7 +44,7 @@ public partial class ClipWindow : Window
                 e.Handled = true;
         }, RoutingStrategies.Tunnel);
         ResizeGrip.PointerPressed += OnGripPressed;
-        // The marked frames' list closes on a press anywhere else, which still does what it does.
+        // The marked frames' list and music list close on a press anywhere else, which still does what it does.
         AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (_vm is { IsTrayOpen: true } vm && e.Source is Visual source
@@ -52,34 +53,59 @@ public partial class ClipWindow : Window
                 _focusByKeyboard = false; // a click: Space and Enter go back to playing and saving
                 vm.IsTrayOpen = false;
             }
+            if (_vm is { IsMusicListOpen: true } musicVm && e.Source is Visual musicSource
+                && !musicSource.GetSelfAndVisualAncestors().Any(v => v == MusicList || v == MusicButton))
+            {
+                _focusByKeyboard = false;
+                musicVm.IsMusicListOpen = false;
+            }
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     internal ClipTimeline ClipTimeline => Timeline;
     internal ClipSequence ClipSequence => Sequence;
 
-    /// <summary>Music…: picks a sound (or video) file and puts its sound under the clip.</summary>
-    private async void OnAddMusic(object? sender, RoutedEventArgs e)
+    /// <summary>Music: picks one or more songs when A2 is empty, or opens the playlist card when songs are already there.</summary>
+    private async void OnMusicClick(object? sender, RoutedEventArgs e)
     {
         if (_vm is not { } vm)
             return;
+        if (vm.HasMusic)
+        {
+            vm.ToggleMusicList();
+            return;
+        }
+        await PickAndAddMusicAsync(vm);
+    }
+
+    /// <summary>"Add music…": picks one or more sound (or video) files and appends them to A2.</summary>
+    private async void OnAddMoreMusic(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm)
+            return;
+        await PickAndAddMusicAsync(vm);
+    }
+
+    private async Task PickAndAddMusicAsync(ClipWindowViewModel vm)
+    {
         try
         {
             var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
             {
                 Title = vm.MusicPickerTitle,
-                AllowMultiple = false,
+                AllowMultiple = true,
                 FileTypeFilter =
                 [
                     new Avalonia.Platform.Storage.FilePickerFileType(vm.MusicFilesName)
                     {
-                        Patterns = ["*.mp3", "*.m4a", "*.aac", "*.wav", "*.flac", "*.ogg", "*.opus", "*.wma", "*.mp4", "*.mkv", "*.mov", "*.webm"],
+                        Patterns = [.. ClipWindowViewModel.MusicPatterns],
                     },
                     Avalonia.Platform.Storage.FilePickerFileTypes.All,
                 ],
             });
-            if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
-                await vm.AddMusicAsync(path);
+            var paths = files.Select(file => file.TryGetLocalPath()).OfType<string>().ToList();
+            if (paths.Count > 0)
+                await vm.AddMusicAsync(paths);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -128,6 +154,8 @@ public partial class ClipWindow : Window
             Sequence.MusicVolumeDragged += vm.SetMusicVolume;
             vm.PropertyChanged += OnViewModelChanged;
             vm.MarkedFrames.CollectionChanged += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(KeepFocusInList);
+            vm.MusicSongMoved += FocusMovedMusicSong;
+            vm.MusicSongRemoved += FocusAfterMusicSongRemoved;
             Closed += (_, _) => vm.Dispose();
         }
     }
@@ -202,6 +230,49 @@ public partial class ClipWindow : Window
             Focus();
     }
 
+    /// <summary>
+    /// Keeps focus on a moved song's row after <see cref="ClipWindowViewModel.MusicSongs"/> is rebuilt, falling back
+    /// to the other move button when the song reached the top or bottom and its own button became disabled.
+    /// </summary>
+    private void FocusMovedMusicSong(int index, bool movedUp)
+    {
+        if (_vm is not { IsMusicListOpen: true } vm)
+            return;
+        var how = Moved;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_vm != vm || !vm.IsMusicListOpen)
+                return;
+            var preferred = movedUp ? vm.MoveMusicSongUpCommand : vm.MoveMusicSongDownCommand;
+            var fallback = movedUp ? vm.MoveMusicSongDownCommand : vm.MoveMusicSongUpCommand;
+            var button = FindMusicRowButton(index, preferred) ?? FindMusicRowButton(index, fallback);
+            button?.Focus(how);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Moves focus to the next song's remove button when a song is removed and the playlist stays open.</summary>
+    private void FocusAfterMusicSongRemoved(int index)
+    {
+        if (_vm is not { IsMusicListOpen: true } vm)
+            return;
+        var how = Moved;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_vm != vm || !vm.IsMusicListOpen || vm.MusicSongs.Count == 0)
+                return;
+            var target = Math.Min(index, vm.MusicSongs.Count - 1);
+            FindMusicRowButton(target, vm.RemoveMusicSongCommand)?.Focus(how);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private Button? FindMusicRowButton(int index, ICommand command)
+    {
+        if (MusicSongsList.ContainerFromIndex(index) is not Visual row)
+            return null;
+        return row.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => ReferenceEquals(b.Command, command) && b.IsEffectivelyVisible && b.IsEffectivelyEnabled);
+    }
+
     // ───────────────────────── Keys ─────────────────────────
 
     /// <summary>
@@ -246,10 +317,16 @@ public partial class ClipWindow : Window
             }
             return;
         }
-        // Esc closes the marked frames' list before anything else.
+        // Esc closes the marked frames' list or music list before anything else.
         if (vm.IsTrayOpen && e.Key == Key.Escape)
         {
             vm.IsTrayOpen = false;
+            e.Handled = true;
+            return;
+        }
+        if (vm.IsMusicListOpen && e.Key == Key.Escape)
+        {
+            vm.IsMusicListOpen = false;
             e.Handled = true;
             return;
         }
